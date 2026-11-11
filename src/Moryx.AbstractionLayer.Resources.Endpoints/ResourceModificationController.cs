@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Net;
 using System.Reflection;
 using System.Runtime.Serialization;
+using System.Threading.Channels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -17,6 +18,8 @@ using Moryx.Configuration;
 using Moryx.Runtime.Modules;
 using Moryx.Serialization;
 using Moryx.Tools;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Serialization;
 
 namespace Moryx.AbstractionLayer.Resources.Endpoints;
 
@@ -32,6 +35,17 @@ public class ResourceModificationController : ControllerBase
     private readonly IResourceManagement _resourceManagement;
     private readonly IResourceTypeTree _resourceTypeTree;
     private readonly ResourceSerialization _serialization;
+
+    private static readonly JsonSerializerSettings _serializerSettings = CreateSerializerSettings();
+    private static JsonSerializerSettings CreateSerializerSettings()
+    {
+        var serializerSettings = new JsonSerializerSettings
+        {
+            ContractResolver = new CamelCasePropertyNamesContractResolver()
+        };
+        serializerSettings.Converters.Add(new Newtonsoft.Json.Converters.StringEnumConverter());
+        return serializerSettings;
+    }
 
     public ResourceModificationController(IResourceManagement resourceManagement,
         IResourceTypeTree resourceTypeTree,
@@ -376,6 +390,78 @@ public class ResourceModificationController : ControllerBase
             }
 
             return true;
+        }
+    }
+
+    [HttpGet("stream")]
+    [ProducesResponseType(typeof(ResourceModel), StatusCodes.Status200OK)] // TODO: kontrollieren ob typeof korrekt ist, da hier bei public async Task<...> nichts angegeben ist
+    [ProducesResponseType(typeof(string), StatusCodes.Status400BadRequest)]
+    [Authorize(Policy = ResourcePermissions.CanDelete)]
+    public async Task OperationStream(CancellationToken cancellationToken)
+    {
+        var response = Response; // ein HttpResponse-Objekt, über welches SSE-Stream konfiguriert und an Client geschrieben wird
+        response.Headers["Content-Type"] = "text/event-stream"; // kennzeichnet das HttpResponse-Objekt als SSE-Stream
+
+        // var channel = Channel.CreateUnbounded<SseItem<string>>(); // ein unbegrenzter Channel (Sammelstelle von Nachrichten von EventHandler an SSE-Schleife) wo immer zwei strings gespeichert werden, der erste für den Namen des SSE-Events u. der zweite für die JSON-Daten des Ereignisses
+        var channel = Channel.CreateUnbounded<Tuple<string, string>>();
+
+        EventHandler<IResource> addedEventHandler = (_, eventArgs) =>
+            Broadcast(eventArgs, "Added");
+
+        EventHandler<IResource> removedEventHandler = (_, eventArgs) =>
+            Broadcast(eventArgs, "Removed");
+
+        EventHandler<IResource> changedEventHandler = (_, eventArgs) =>
+            Broadcast(eventArgs, "Changed");
+
+        EventHandler<bool> stateChangedEventHandler = (_, ready) =>
+        {
+            if (ready)
+            {
+                var json = JsonConvert.SerializeObject(ready, _serializerSettings);
+                channel.Writer.TryWrite(new Tuple<string, string>("StateChanged", json));
+                //Broadcast(ready, "StateChanged");
+            }
+        };
+
+        try
+        {
+            var result = TypedResults.ServerSentEvents(channel.Reader.ReadAllAsync(cancellationToken)); // hier wird auf neue Nachrichten gewartet(->Async.) um diese dann weiterzugeben, mit cancelationToken kann das ganze geschlossen werden sodass nicht mehr gewartet wird
+            _resourceManagement.ResourceAdded += addedEventHandler;
+            _resourceManagement.ResourceRemoved += removedEventHandler;
+            _resourceManagement.ResourceChanged += changedEventHandler;
+            if (_resourceManagement is ILifeCycleBoundFacade lf)
+            {
+                lf.StateChanged += stateChangedEventHandler;
+            }
+            await result.ExecuteAsync(HttpContext);
+        }
+        catch (OperationCanceledException)
+        {
+            // client disconnected - this is expected, not an error
+        }
+        finally
+        {
+            _resourceManagement.ResourceAdded -= addedEventHandler;
+            _resourceManagement.ResourceRemoved -= removedEventHandler;
+            _resourceManagement.ResourceChanged -= changedEventHandler;
+            if (_resourceManagement is ILifeCycleBoundFacade lf)
+            {
+                lf.StateChanged -= stateChangedEventHandler;
+            }
+        }
+        return;
+        void Broadcast(IResource eventArgs, string eventName)
+        {
+            var id = eventArgs.Id;
+            var converter = new ResourceToModelConverter(_resourceTypeTree, _serialization);
+            var resourceModel = _resourceManagement.ReadUnsafe(id, converter.GetDetails);
+            if (resourceModel is null)
+            {
+                return; // notfound(new moryxexceptionresponse { title = string.format(strings.resourcenotfoundexception_byid_message, id) });
+            }
+            var json = JsonConvert.SerializeObject(resourceModel, _serializerSettings);
+            channel.Writer.TryWrite(new Tuple<string, string>(eventName, json));
         }
     }
 }
