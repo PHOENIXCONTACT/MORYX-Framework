@@ -348,10 +348,15 @@ public static partial class EntryConvert
         return EncodeObject(instance, _serialization);
     }
 
+    public static Entry EncodeObject(object instance, ICustomSerialization customSerialization)
+    {
+        return EncodeObject(instance, customSerialization, new HashSet<object>(ReferenceEqualityComparer.Instance));
+    }
+
     /// <summary>
     /// Convert object instance using custom strategy
     /// </summary>
-    public static Entry EncodeObject(object instance, ICustomSerialization customSerialization)
+    public static Entry EncodeObject(object instance, ICustomSerialization customSerialization, HashSet<object> visited)
     {
         var instanceType = instance.GetType();
 
@@ -385,7 +390,7 @@ public static partial class EntryConvert
         {
             //exclude property that can lead to self reference
             var propertyType = property.PropertyType;
-            if (propertyType == instanceType || propertyType.IsAssignableFrom(instanceType))
+            if (propertyType == instanceType)
             {
                 continue;
             }
@@ -430,6 +435,7 @@ public static partial class EntryConvert
                         : EncodeObject(value, customSerialization);
                     convertedProperty.Value.Current = ConvertToString(subEntry.Value.Current, customSerialization.FormatProvider);
                     convertedProperty.SubEntries = subEntry.SubEntries;
+                    visited.Add(value);
                     break;
                 case EntryValueType.Exception:
                     convertedProperty.Value.Current = (value as Exception)?.ToString() ?? string.Empty;
