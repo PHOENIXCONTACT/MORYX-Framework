@@ -149,7 +149,7 @@ public static partial class EntryConvert
         var defaultAttribute = property.GetCustomAttribute<DefaultValueAttribute>();
         if (defaultAttribute != null)
         {
-            entryValue.Default = defaultAttribute.Value?.ToString();
+            entryValue.Default = defaultAttribute.Value.ToString();
         }
         else if (entryValue.Possible != null && entryValue.Possible.Length >= 1)
         {
@@ -353,11 +353,6 @@ public static partial class EntryConvert
     /// </summary>
     public static Entry EncodeObject(object instance, ICustomSerialization customSerialization)
     {
-        return EncodeObject(instance, customSerialization, new HashSet<object>(ReferenceEqualityComparer.Instance));
-    }
-
-    private static Entry EncodeObject(object instance, ICustomSerialization customSerialization, HashSet<object> visitedTypes)
-    {
         var instanceType = instance.GetType();
 
         // Encoders encode the complete entry
@@ -390,20 +385,10 @@ public static partial class EntryConvert
         {
             //exclude property that can lead to self reference
             var propertyType = property.PropertyType;
-            if (propertyType == instanceType)
+            if (propertyType == instanceType || propertyType.IsAssignableFrom(instanceType))
             {
                 continue;
             }
-            //if(visitedTypes.TryGetValue(propertyType, out var entry))
-            //{
-            //    var subentry = (Entry)entry.Clone();
-            //    subentry.Description = property.GetDescription();
-            //    subentry.DisplayName = property.GetDisplayName();
-            //    subentry.Identifier = property.Name;
-            //    subentry.Value.IsReadOnly = property.CanRead && !property.CanWrite;  //Is this the right property to match
-            //    converted.SubEntries.Add(subentry);
-            //    continue;
-            //}
 
             var isFaulty = !EntryConvertHelper.TryGetValue(property, instance, out var value);
             if (visitedTypes.Contains(value))
@@ -442,10 +427,9 @@ public static partial class EntryConvert
                 case EntryValueType.Class:
                     var subEntry = value == null
                         ? EncodeClass(property.PropertyType, customSerialization)
-                        : EncodeObject(value, customSerialization, visitedTypes);
+                        : EncodeObject(value, customSerialization);
                     convertedProperty.Value.Current = ConvertToString(subEntry.Value.Current, customSerialization.FormatProvider);
                     convertedProperty.SubEntries = subEntry.SubEntries;
-                    visitedTypes.Add(value);
                     break;
                 case EntryValueType.Exception:
                     convertedProperty.Value.Current = (value as Exception)?.ToString() ?? string.Empty;
