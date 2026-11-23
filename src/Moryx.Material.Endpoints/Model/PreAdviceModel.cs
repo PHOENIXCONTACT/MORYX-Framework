@@ -5,7 +5,6 @@ using System.Runtime.Serialization;
 
 namespace Moryx.Material.Endpoints.Model;
 
-[DataContract]
 public enum PreAdviceDepartureReasonModel
 {
     [EnumMember]
@@ -24,12 +23,9 @@ public enum PreAdviceDepartureReasonModel
     Other = 4
 }
 
-[DataContract]
 public class PreAdviceModel
 {
-    [DataMember]
     public long ContainerId { get; set; }
 
-    [DataMember]
     public PreAdviceDepartureReasonModel DepartureReason { get; set; }
 }

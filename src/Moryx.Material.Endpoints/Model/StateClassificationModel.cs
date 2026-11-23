@@ -6,7 +6,6 @@ using System.Runtime.Serialization;
 
 namespace Moryx.Material.Endpoints.Model;
 
-[DataContract]
 public enum StateClassificationModel
 {
     [EnumMember]

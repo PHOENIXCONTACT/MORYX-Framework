@@ -30,12 +30,9 @@ namespace Moryx.Material.Endpoints;
 public class MaterialManagementController(IMaterialManagement materialManagement, IOrderIntegration? orderIntegration,
     ILogger<MaterialManagementController> logger) : ControllerBase
 {
-    private readonly IMaterialManagement _materialManagement = materialManagement ?? throw new ArgumentNullException(nameof(materialManagement));
+    private readonly IMaterialManagement _materialManagement = materialManagement
+        ?? throw new ArgumentNullException(nameof(materialManagement));
     private readonly IOrderIntegration? _orderIntegration = orderIntegration;
-
-    // TODO: Add logging scopes for all operations targeting a single container adding contianer id, type and identity
-    private readonly ILogger<MaterialManagementController> _logger = logger;
-
     private static readonly JsonSerializerOptions _serializerOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
