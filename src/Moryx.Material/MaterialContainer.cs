@@ -7,6 +7,7 @@ using System.Runtime.Serialization;
 using Moryx.AbstractionLayer.Identity;
 using Moryx.AbstractionLayer.Resources;
 using Moryx.Factory;
+using Moryx.Material.Linking;
 using Moryx.Material.States;
 using Moryx.Serialization;
 using Moryx.StateMachines;
@@ -35,8 +36,7 @@ public abstract class MaterialContainer : Resource, IMaterialContainer, IStateCo
     /// Optional scannable identity of the physical container (e.g., barcode or QR code).
     /// May be <c>null</c> for virtual containers in <see cref="RequestedStateInformation"/> or unlabelled container types.
     /// </summary>
-    [DataMember]
-    [EntrySerialize]
+    [DataMember, EntrySerialize(EncoderType = typeof(IdentityEntryEncoder))]
     [Display(Name = "Container Identity", Description = "Optional scannable identity of the physical container (e.g., barcode, QR code). May be null for virtual or unlabelled containers."), PossibleTypes(typeof(IIdentity))]
     public virtual IIdentity? Identity { get; set; }
 
@@ -45,7 +45,7 @@ public abstract class MaterialContainer : Resource, IMaterialContainer, IStateCo
     [DataMember]
     [EntrySerialize, ReadOnly(true)]
     [Display(Name = "Material", Description = "Material reference contained in this container (e.g., product number).")]
-    public virtual string? Material {  get; protected set; }
+    public virtual string? Material { get; protected set; }
 
     /// <inheritdoc />
     [DataMember]
@@ -64,14 +64,22 @@ public abstract class MaterialContainer : Resource, IMaterialContainer, IStateCo
     [Display(Name = "State", Description = "Current lifecycle state classification of the container.")]
     public StateClassification State => _state?.Classification ?? StateClassification.Uninitialized;
 
-    // ToDo: Can this be private set even if written from db?
     /// <summary>
     /// Detailed lifecycle state data for the current <see cref="State"/>.
     /// </summary>
     [DataMember]
     [EntrySerialize, ReadOnly(true)]
     [Display(Name = "State Information", Description = "Information about the current state of the container.")]
-    public StateInformation? StateInformation { get; set; }
+    public StateInformation? StateInformation { get; private set; }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Links must be registered by calling <see cref="RegisterLink"/> for each link property in the subclass
+    /// constructor, e.g. <c>public OrderLinkedContainer() =&gt; RegisterLink(OrderLink);</c>
+    /// </remarks>
+    public IReadOnlyList<MaterialContainerLink> Links => _links;
+
+    private readonly List<MaterialContainerLink> _links = [];
 
     /// <inheritdoc />
     public void UpdateMaterial(MaterialUpdate update)
@@ -90,7 +98,8 @@ public abstract class MaterialContainer : Resource, IMaterialContainer, IStateCo
             Unit = update.Unit;
         }
 
-        if (update.Kind.HasFlag(UpdateKind.FillingLevel)) {
+        if (update.Kind.HasFlag(UpdateKind.FillingLevel))
+        {
             if (update.Kind.HasFlag(UpdateKind.Relative))
             {
                 eventArgs.OldQuantity = Quantity;
@@ -137,10 +146,23 @@ public abstract class MaterialContainer : Resource, IMaterialContainer, IStateCo
 
     #endregion
 
+    #region Links
+
+    /// <summary>
+    /// Registers <paramref name="link"/> in <see cref="Links"/> and wires persistence notifications.
+    /// Call once per link property from the subclass constructor.
+    /// </summary>
+    protected void RegisterLink(MaterialContainerLink link)
+    {
+        link.OnChanged = RaiseResourceChanged;
+        _links.Add(link);
+    }
+
+    #endregion
+
     #region IStateContext
 
     private MaterialContainerState? _state;
-    private readonly Lock _stateLock = new();
 
     /// <inheritdoc/>
     void IStateContext.SetState(StateBase state)

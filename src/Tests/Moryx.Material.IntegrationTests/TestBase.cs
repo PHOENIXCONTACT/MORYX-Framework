@@ -2,17 +2,15 @@
 // Licensed under the Apache License, Version 2.0
 
 using Moq;
-using Moryx.AbstractionLayer.Capabilities;
 using Moryx.AbstractionLayer.Resources;
-using Moryx.Material;
 using Moryx.Material.Facade;
+using Moryx.Material.IntegrationTests.Dummies;
 using Moryx.Material.Management;
 using Moryx.Material.States;
 using Moryx.Modules;
 using Moryx.TestTools.IntegrationTest;
 using Moryx.Tools;
 using NUnit.Framework;
-
 
 namespace Moryx.Material.IntegrationTests;
 
@@ -21,7 +19,7 @@ internal abstract class TestBase
 {
     protected MoryxTestEnvironment _env = null!;
     protected Mock<IResourceManagement> _resourceManagementMock = null!;
-    protected Mock<IResourceTypeTree> _resourceTypeTreeMock = null!;
+    protected Mock<IResourceTypeTreeExtended> _resourceTypeTreeMock = null!;
 
     protected IMaterialManagement _materialManagement = null!;
 
@@ -50,7 +48,7 @@ internal abstract class TestBase
 
     private void CreateResourceTypeTreeMock()
     {
-        _resourceTypeTreeMock = MoryxTestEnvironment.CreateModuleMock<IResourceTypeTree>();
+        _resourceTypeTreeMock = MoryxTestEnvironment.CreateModuleMock<IResourceTypeTreeExtended>();
         _resourceTypeTreeMock.Setup(t => t.SupportedTypes(It.Is<Type>(t => t == typeof(IMaterialContainer))))
             .Returns((Type constraint) => [new ResourceTypeNodeMock(nameof(BasicMaterialContainer), typeof(BasicMaterialContainer), true),
                 new ResourceTypeNodeMock(nameof(MaterialContainer), typeof(MaterialContainer), false)]);
@@ -70,9 +68,9 @@ internal abstract class TestBase
                 It.IsAny<Func<Resource, Task>>(), It.IsAny<CancellationToken>()))
             .Callback<Type, Func<Resource, Task>, CancellationToken>(async (type, initializer, ct) =>
             {
-                var container = new MockMaterialContainer() { Id = 42L };
-                ((IAsyncInitializablePlugin)container).InitializeAsync().GetAwaiter().GetResult();
-                ((IAsyncInitializablePlugin)container).StartAsync().GetAwaiter().GetResult();
+                var container = new TestContainer() { Id = 42L };
+                ((IAsyncInitializablePlugin)container).InitializeAsync(ct).GetAwaiter().GetResult();
+                ((IAsyncInitializablePlugin)container).StartAsync(ct).GetAwaiter().GetResult();
                 // Run initializer to mimic RM behavior (may adjust name/material etc.)
                 initializer?.Invoke(container).GetAwaiter().GetResult();
                 // Announce container addition so ContainerPool can track it
@@ -91,7 +89,7 @@ internal abstract class TestBase
 
     public static DateTimeOffset ArrivalTime => new(1923, 1, 1, 1, 1, 1, TimeSpan.Zero);
 
-    public static MockIdentifier DummyIdentifier = new() { Identifier = "Dummy Material Container" };
+    public static TestIdentifier DummyIdentifier = new() { Identifier = "Dummy Material Container" };
 
     public static MaterialRequest DummyMaterialRequest { get; } = new()
     {
@@ -105,9 +103,9 @@ internal abstract class TestBase
     };
 
     /// <summary>
-    /// Creates a MockMaterialContainer prepopulated from DummyMaterialRequest
+    /// Creates a TestContainer prepopulated from DummyMaterialRequest
     /// </summary>
-    protected static MockMaterialContainer CreateRequestedDummyMaterialContainer(long id) => new()
+    protected static TestContainer CreateRequestedDummyMaterialContainer(long id) => new()
     {
         Id = id,
         Identity = DummyMaterialRequest.ContainerIdentity,
@@ -123,11 +121,11 @@ internal abstract class TestBase
     };
 
     /// <summary>
-    /// Creates a <see cref="MockMaterialContainer"/> prepopulated in the available state
+    /// Creates a <see cref="TestContainer"/> prepopulated in the available state
     /// </summary>
-    protected static MockMaterialContainer CreateAvailableDummyMaterialContainer(long id)
+    protected static TestContainer CreateAvailableDummyMaterialContainer(long id)
     {
-        var container = new MockMaterialContainer()
+        var container = new TestContainer()
         {
             Id = id,
             Identity = DummyIdentifier,

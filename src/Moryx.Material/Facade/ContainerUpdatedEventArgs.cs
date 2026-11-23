@@ -7,8 +7,7 @@ namespace Moryx.Material.Facade;
 /// Event arguments for updates to the material content of an <see cref="IMaterialContainer"/>.
 /// </summary>
 /// <param name="container">Container whose material content was updated.</param>
-public class ContainerUpdatedEventArgs(IMaterialContainer container) :
-    MaterialContainerEventArgs(container)
+public class ContainerUpdatedEventArgs(IMaterialContainer container) : MaterialContainerEventArgs(container)
 {
     /// <summary>
     /// Describes which material properties changed.

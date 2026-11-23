@@ -12,18 +12,13 @@ namespace Moryx.Material.Management.Components;
 /// </summary>
 internal interface IContainerPool : IAsyncPlugin, ILoggingComponent
 {
-    /// <summary>Returns all tracked containers.</summary>
     IReadOnlyList<IMaterialContainer> GetAll();
 
-    /// <summary>Returns containers matching the given filter.</summary>
     IReadOnlyList<IMaterialContainer> GetAll(Func<IMaterialContainer, bool> filter);
 
-    /// <summary>Returns a container by resource id.</summary>
     IMaterialContainer? Get(long id);
 
-    /// <summary>Raised a material was updated.</summary>
     event EventHandler<ContainerUpdatedEventArgs>? ContainerUpdated;
 
-    /// <summary>Raised after a transition completed.</summary>
     event EventHandler<ContainerStateChangedEventArgs>? StateChanged;
 }

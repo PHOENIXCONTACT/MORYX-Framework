@@ -3,6 +3,7 @@
 
 using Moryx.Container;
 using Moryx.Material.Linking;
+using Moryx.Orders;
 
 namespace Moryx.Material.Integrations.Orders.Integrator.Components;
 
@@ -12,14 +13,15 @@ namespace Moryx.Material.Integrations.Orders.Integrator.Components;
 [PluginFactory(typeof(IConfigBasedComponentSelector))]
 internal interface IOrderLinkingHookFactory
 {
-    // ToDo Can I specify this to directly return OrderLinkingHooks?
     /// <summary>
-    /// Create new importer
+    /// Create a new <see cref="OrderLinkingHook"/> matching the provided <paramref name="config"/>.
     /// </summary>
-    Task<ILinkingHook> Create(OrderLinkingHookConfig config, CancellationToken cancellationToken);
+    Task<OrderLinkingHook> Create(OrderLinkingHookConfig config, IMaterialContainer container,
+        LinkingRequest<OrderReference> request, ValidationContext validationContext, Order? target, Order? previous,
+        CancellationToken cancellationToken);
 
     /// <summary>
-    /// Destroy an importer
+    /// Destroy the <paramref name="instance"/>
     /// </summary>
     void Destroy(ILinkingHook instance);
 }

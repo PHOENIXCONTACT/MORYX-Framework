@@ -3,6 +3,7 @@
 
 using Moryx.AbstractionLayer.Resources;
 using Moryx.Factory;
+using Moryx.Material.Facade;
 using Moryx.Material.Integrations.Orders;
 using Moryx.Material.States;
 using Moryx.Tools;
@@ -68,10 +69,10 @@ internal static class MaterialManagementConverter
         _ => PreAdviceDepartureReasonModel.Other
     };
 
-    public static IReadOnlyList<MaterialContainerModel> ToModels(this IEnumerable<IMaterialContainer> containers)
-        => containers.Select(c => c.ToModel()).ToArray();
+    public static IReadOnlyList<MaterialContainerModel> ToModels(this IEnumerable<IMaterialContainer> containers,
+        IMaterialManagement withTypeProvider) => containers.Select(c => c.ToModel(withTypeProvider)).ToArray();
 
-    public static MaterialContainerModel ToModel(this IMaterialContainer container)
+    public static MaterialContainerModel ToModel(this IMaterialContainer container, IMaterialManagement typeProvider)
     {
         var containerModel = new MaterialContainerModel
         {
@@ -83,12 +84,15 @@ internal static class MaterialManagementConverter
             Quantity = container.Quantity,
             Unit = container.Unit,
             State = container.State.ToModel(),
-            Type = container.GetType().ToModel(),
+            Type = typeProvider.GetContainerType(container).ToModel(),
         };
 
-        if (container is IOrderLinkedMaterialContainer { LinkedOrder: not null } orderLinkedContainer)
+        foreach (var reference in container.Links.Select(l => l.CurrentReference))
         {
-            containerModel.References.Add(orderLinkedContainer.LinkedOrder.ToModel());
+            if (reference is OrderReference orderReference)
+            {
+                containerModel.References.Add(orderReference.ToModel());
+            }
         }
 
         return containerModel;
