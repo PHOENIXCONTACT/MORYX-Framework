@@ -285,7 +285,7 @@ public class EntrySerializeSerializationTests
         {
             BarProperty = new BarType
             {
-                NestedBarProperty = new BarType()
+               NestedBarProperty = new BarType()
             }
         };
 

@@ -139,6 +139,7 @@ public class SelfReferencingDerived : SelfReferencingBase
 public class MyModuleConfig : ConfigBase
 {
     public object SomeSubConfig { get; set; }
+    public object Self => this;
     public ConfigBase ConfigBase { get; set; }
 }
 

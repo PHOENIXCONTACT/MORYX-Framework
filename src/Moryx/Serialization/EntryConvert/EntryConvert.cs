@@ -15,6 +15,13 @@ namespace Moryx.Serialization;
 /// </summary>
 public static partial class EntryConvert
 {
+    partial class EntryConvertContext
+    {
+        public Dictionary<int, Entry> VisitedHash { get; set; } = [];
+        public Dictionary<int, Entry> PrototypesHash { get; set; } = [];
+        public List<(object, Entry)> TrackedPrototypes { get; set; } = [];
+    }
+
     /// <summary>
     /// Default strategy instance
     /// </summary>
@@ -88,20 +95,20 @@ public static partial class EntryConvert
     /// <returns>Converted property</returns>
     public static Entry EncodeProperty(PropertyInfo property, ICustomSerialization customSerialization, object instance)
     {
-        return EncodeProperty(property, customSerialization, instance, []);
+        return EncodeProperty(property, customSerialization, instance, new EntryConvertContext());
     }
 
-    private static Entry EncodeProperty(PropertyInfo property, ICustomSerialization customSerialization, object instance, Dictionary<int, Entry> visited)
+    private static Entry EncodeProperty(PropertyInfo property, ICustomSerialization customSerialization, object instance, EntryConvertContext context)
     {
         var encoder = customSerialization.GetEncoder(property.PropertyType, property);
         if (encoder == null)
         {
-            return DefaultPropertyEncoding(property, customSerialization, visited, instance);
+            return DefaultPropertyEncoding(property, customSerialization, context, instance);
         }
 
         if (!EntryConvertHelper.TryGetValue(property, instance, out var value))
         {
-            var faulty = DefaultPropertyEncoding(property, customSerialization, visited, instance);
+            var faulty = DefaultPropertyEncoding(property, customSerialization, context, instance);
             faulty.Value.Type = EntryValueType.Exception;
             faulty.Value.Current = value.ToString();
             return faulty;
@@ -113,7 +120,7 @@ public static partial class EntryConvert
     /// <summary>
     /// Convert a single property without <see cref="EntryEncoderBase"/>
     /// </summary>
-    private static Entry DefaultPropertyEncoding(PropertyInfo property, ICustomSerialization customSerialization, Dictionary<int, Entry> visited, object instance = default)
+    private static Entry DefaultPropertyEncoding(PropertyInfo property, ICustomSerialization customSerialization, EntryConvertContext context, object instance = default)
     {
         // Fill with default if entry is null
         var entry = CreateFromProperty(property, customSerialization);
@@ -126,7 +133,7 @@ public static partial class EntryConvert
         }
 
         // Determine and convert prototypes
-        AddPrototypes(entry, property.PropertyType, property, customSerialization, instance, visited);
+        AddPrototypes(entry, property.PropertyType, property, customSerialization, instance, context);
 
         return entry;
     }
@@ -181,12 +188,12 @@ public static partial class EntryConvert
     /// of the encoder and offer them as possible values for new items.
     /// </summary>
     private static void AddPrototypes(Entry entry, Type memberType, ICustomAttributeProvider attributeProvider,
-        ICustomSerialization customSerialization, object instance, Dictionary<int, Entry> visited)
+        ICustomSerialization customSerialization, object instance, EntryConvertContext context)
     {
         var itemEncoder = IsCollection(memberType) ? customSerialization.GetItemEncoder(memberType, attributeProvider) : null;
         if (itemEncoder is null)
         {
-            entry.Prototypes.AddRange(Prototypes(memberType, attributeProvider, customSerialization, visited, instance));
+            entry.Prototypes.AddRange(Prototypes(memberType, attributeProvider, customSerialization, context, instance));
             return;
         }
 
@@ -218,7 +225,8 @@ public static partial class EntryConvert
     /// <summary>
     /// Create prototypes for possible values of an entry
     /// </summary>
-    private static IEnumerable<Entry> Prototypes(Type memberType, ICustomAttributeProvider customAttributeProvider, ICustomSerialization customSerialization, Dictionary<int, Entry> visited, object instance = null)
+    private static IEnumerable<Entry> Prototypes(Type memberType, ICustomAttributeProvider customAttributeProvider, ICustomSerialization customSerialization,
+        EntryConvertContext context, object instance = null)
     {
         var possibleElementValues = IsCollection(memberType)
             ? customSerialization.PossibleElementValues(memberType, customAttributeProvider)
@@ -234,33 +242,38 @@ public static partial class EntryConvert
             };
 
             var prototypeType = prototype.Prototype.GetType();
-            if (ValueOrStringType(prototypeType) || IsDictionary(prototypeType) || prototypeType.IsArray)
+            if (ValueOrStringType(prototypeType) || IsDictionary(prototypeType))
             {
-                var result = Prototype(prototype, customSerialization, visited);
+                var result = Prototype(prototype, customSerialization, context);
                 prototypeEntry.Prototypes = result.Prototypes;
                 prototypeEntry.SubEntries = result.SubEntries;
+                prototypeEntry.Description = result.Description;
                 prototypeEntry.Value = result.Value;
                 prototypeEntry.Value.Possible = possibleElementValues;
                 yield return prototypeEntry;
             }
             else
             {
-                var hashString = RuntimeHelpers.GetHashCode(prototype.Prototype);
-                if (visited.TryGetValue(hashString, out var match))
+                var hashString = prototype.Prototype.GetHashCode();
+                if (context.PrototypesHash.TryGetValue(hashString, out var match))
                 {
                     yield return match;
                 }
                 else
                 {
-                    visited.Add(hashString, prototypeEntry);
-                    var result = Prototype(prototype, customSerialization, visited);
+                    context.TrackedPrototypes.Add((prototype.Prototype, prototypeEntry));
+                    context.PrototypesHash.Add(hashString, prototypeEntry);
+                    var result = Prototype(prototype, customSerialization, context);
                     prototypeEntry.Prototypes = result.Prototypes;
                     prototypeEntry.SubEntries = result.SubEntries;
+                    prototypeEntry.Description = result.Description;
                     prototypeEntry.Value = result.Value;
                     prototypeEntry.Value.Possible = possibleElementValues;
                     yield return prototypeEntry;
                 }
             }
+        }
+    }
 
     /// <summary>
     /// Encode a property using an <see cref="EntryEncoderBase"/>
@@ -297,10 +310,10 @@ public static partial class EntryConvert
     /// </summary>
     public static Entry Prototype(EntryPrototype type, ICustomSerialization customSerialization)
     {
-        return Prototype(type, customSerialization, []);
+        return Prototype(type, customSerialization, new());
     }
 
-    private static Entry Prototype(EntryPrototype type, ICustomSerialization customSerialization, Dictionary<int, Entry> visited)
+    private static Entry Prototype(EntryPrototype type, ICustomSerialization customSerialization, EntryConvertContext context)
     {
         Entry encoded;
         var transformedType = TransformType(type.Prototype.GetType());
@@ -322,7 +335,7 @@ public static partial class EntryConvert
         }
         else
         {
-            encoded = EncodeObject(type.Prototype, customSerialization, visited);
+            encoded = EncodeObject(type.Prototype, customSerialization, context);
         }
 
         return encoded;
@@ -341,19 +354,19 @@ public static partial class EntryConvert
     /// </summary>
     public static Entry EncodeClass(Type objType, ICustomSerialization customSerialization)
     {
-        return EncodeClass(objType, customSerialization, []);
+        return EncodeClass(objType, customSerialization, new());
     }
 
-    private static Entry EncodeClass(Type objType, ICustomSerialization customSerialization, Dictionary<int, Entry> visited)
+    private static Entry EncodeClass(Type objType, ICustomSerialization customSerialization, EntryConvertContext context)
     {
-        var hash = RuntimeHelpers.GetHashCode(objType);
-        if (visited.TryGetValue(hash, out var encoded))
+        var hash = objType.GetHashCode();
+        if (context.VisitedHash.TryGetValue(hash, out var encoded))
         {
             return encoded;
         }
 
         var encodedClass = CreateFromType(objType, customSerialization);
-        visited.Add(hash, encodedClass);
+        context.VisitedHash.Add(hash, encodedClass);
         var filtered = customSerialization.GetProperties(objType);
         foreach (var property in filtered)
         {
@@ -365,7 +378,7 @@ public static partial class EntryConvert
                 continue;
             }
 
-            var converted = DefaultPropertyEncoding(property, customSerialization, visited);
+            var converted = DefaultPropertyEncoding(property, customSerialization, context);
             // Assign default to current
             var value = converted.Value;
             value.Current = ConvertToString(value.Default, customSerialization.FormatProvider);
@@ -373,7 +386,7 @@ public static partial class EntryConvert
             if (converted.Value.Type == EntryValueType.Class)
             {
                 // Convert sub entries for classes
-                var subentry = EncodeClass(property.PropertyType, customSerialization, visited);
+                var subentry = EncodeClass(property.PropertyType, customSerialization, context);
                 converted.SubEntries.AddRange(subentry.SubEntries);
             }
 
@@ -396,16 +409,20 @@ public static partial class EntryConvert
     /// </summary>
     public static Entry EncodeObject(object instance, ICustomSerialization customSerialization)
     {
-        return EncodeObject(instance, customSerialization, []);
+        return EncodeObject(instance, customSerialization, new());
     }
 
-    private static Entry EncodeObject(object instance, ICustomSerialization customSerialization, Dictionary<int, Entry> visited)
+    private static Entry EncodeObject(object instance, ICustomSerialization customSerialization, EntryConvertContext context)
     {
         var instanceType = instance.GetType();
-        var hashString = RuntimeHelpers.GetHashCode(instance);
-        if (visited.TryGetValue(hashString, out var valueEntry))
+        var hashString = instance.GetHashCode();
+        if (context.VisitedHash.TryGetValue(hashString, out var valueEntry))
         {
             return valueEntry;
+        }
+        if (context.TrackedPrototypes.Count > 1 && context.TrackedPrototypes.Any(x => x.Item1 == instance || x.Item1.Equals(instance)))
+        {
+            return context.TrackedPrototypes.Find(x => x.Item1 == instance).Item2;
         }
 
         // Encoders encode the complete entry
@@ -417,7 +434,7 @@ public static partial class EntryConvert
 
         var isValueType = ValueOrStringType(instanceType);
         var converted = CreateFromType(instanceType, customSerialization);
-        visited.Add(hashString, converted);
+        context.VisitedHash.Add(hashString, converted);
 
         // Value or string are easily value encoded
         if (isValueType)
@@ -438,18 +455,10 @@ public static partial class EntryConvert
         foreach (var property in filtered)
         {
             var propertyType = property.PropertyType;
-            var isFaulty = !TryGetValue(property, instance, out var value);
-            if (value is not null && visited.TryGetValue(RuntimeHelpers.GetHashCode(value), out var match))
+            var isFaulty = !EntryConvertHelper.TryGetValue(property, instance, out var value);
+            if (value is not null && context.VisitedHash.TryGetValue(value.GetHashCode(), out var match))
             {
                 converted.SubEntries.Add(match);
-                continue;
-            }
-
-            var isFaulty = !EntryConvertHelper.TryGetValue(property, instance, out var value);
-            if (visitedTypes.Contains(value))
-            {
-                var encodedEntry = EncodeObject(value);
-                converted.SubEntries.Add(encodedEntry);
                 continue;
             }
 
@@ -461,7 +470,7 @@ public static partial class EntryConvert
                 continue;
             }
 
-            var convertedProperty = DefaultPropertyEncoding(property, customSerialization, visited, instance);
+            var convertedProperty = DefaultPropertyEncoding(property, customSerialization, context, instance);
             // Change type in case of exception
             if (isFaulty)
             {
@@ -485,7 +494,7 @@ public static partial class EntryConvert
                     {
                         break;
                     }
-                    var subEntry = EncodeObject(value, customSerialization, visited);
+                    var subEntry = EncodeObject(value, customSerialization, context);
                     convertedProperty.Value.Current = ConvertToString(subEntry.Value.Current, customSerialization.FormatProvider);
                     convertedProperty.SubEntries = subEntry.SubEntries;
                     break;
@@ -508,8 +517,10 @@ public static partial class EntryConvert
                     break;
             }
             converted.SubEntries.Add(convertedProperty);
+            context.TrackedPrototypes.Clear();
+            context.PrototypesHash.Clear();
         }
-
+        context.VisitedHash.Remove(hashString);
         return converted;
     }
 
@@ -720,13 +731,13 @@ public static partial class EntryConvert
         {
             case EntryValueType.Class:
                 parameterModel.Value.Current = parameterType.Name;
-                parameterModel.Prototypes.AddRange(Prototypes(parameterType, parameter, serialization, [], instance));
+                parameterModel.Prototypes.AddRange(Prototypes(parameterType, parameter, serialization, new(), instance));
                 parameterModel.SubEntries = EncodeClass(parameterType, serialization).SubEntries;
                 break;
             case EntryValueType.Collection:
                 var elemType = ElementType(parameterType);
                 parameterModel.Value.Current = elemType.Name;
-                AddPrototypes(parameterModel, parameterType, parameter, serialization, instance, []);
+                AddPrototypes(parameterModel, parameterType, parameter, serialization, instance, new());
                 break;
         }
 
@@ -1173,5 +1184,4 @@ public static partial class EntryConvert
     }
 
     #endregion
-
 }
