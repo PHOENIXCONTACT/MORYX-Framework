@@ -6,6 +6,7 @@ using System.Diagnostics.CodeAnalysis;
 using Moryx.AbstractionLayer.Products;
 using Moryx.Material.Linking;
 
+// TODO: Exclude module internal folders from namespace relevance
 namespace Moryx.Material.Integrations.Products.Integrator.Components;
 
 internal class InternalProductTypeReference : ProductTypeReference

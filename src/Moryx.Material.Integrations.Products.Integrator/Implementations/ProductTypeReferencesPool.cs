@@ -10,27 +10,21 @@ namespace Moryx.Material.Integrations.Products.Integrator.Components;
 
 /// <inheritdoc/>
 [Component(LifeCycle.Singleton, typeof(IProductTypeReferencesPool))]
-internal class ProductTypeReferencesPool : IProductTypeReferencesPool
+internal class ProductTypeReferencesPool(IProductManagement productManagement) : IProductTypeReferencesPool
 {
     private readonly ConcurrentDictionary<string, PooledEntry> _references = new();
     private readonly Lock _resolveLock = new();
 
-    #region Dependencies
-#pragma warning disable CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
-    public IProductManagement ProductManagement { get; set; }
-#pragma warning restore CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
-    #endregion
-
     #region Lifecycle
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        ProductManagement.TypeChanged += OnTypeChanged;
+        productManagement.TypeChanged += OnTypeChanged;
         return Task.CompletedTask;
     }
 
     public Task StopAsync(CancellationToken cancellationToken)
     {
-        ProductManagement.TypeChanged -= OnTypeChanged;
+        productManagement.TypeChanged -= OnTypeChanged;
 
         foreach (var entry in _references.Values)
         {
@@ -92,7 +86,7 @@ internal class ProductTypeReferencesPool : IProductTypeReferencesPool
         }
 
         // Fall back to the facade if we have not seen this identity before.
-        var product = await ProductManagement.LoadProductFor(productIdentity);
+        var product = await productManagement.LoadProductFor(productIdentity);
         return product is not null
             ? product.ToReference()
             : new InternalProductTypeReference(productIdentity) { State = ReferenceState.Unavailable };
@@ -121,7 +115,7 @@ internal class ProductTypeReferencesPool : IProductTypeReferencesPool
         }
 
         // Otherwise resolve via the facade and add a new entry.
-        var product = await ProductManagement.LoadProductFor(reference.ProductIdentity);
+        var product = await productManagement.LoadProductFor(reference.ProductIdentity);
         return AddOrUpdate(reference.ProductIdentity, product, incrementUsage: true);
     }
 
