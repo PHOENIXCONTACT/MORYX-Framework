@@ -44,7 +44,8 @@ internal class OrderLinkHandler : LinkHandlerBase<OrderReference, Order, OrderLi
         CancellationToken cancellationToken)
     {
         var order = await LoadAsync(target, cancellationToken);
-        return (ReferencesPool.GetOrCreate(target.OrderNumber, target.OperationNumber), order);
+        var managedReference = await ReferencesPool.AcquireAsync(target, cancellationToken);
+        return (managedReference, order);
     }
 
     /// <inheritdoc/>

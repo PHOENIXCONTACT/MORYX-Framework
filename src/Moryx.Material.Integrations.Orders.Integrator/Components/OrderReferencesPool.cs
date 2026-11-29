@@ -79,42 +79,30 @@ internal class OrderReferencesPool : IOrderReferencesPool
 
     #region IOrderReferencesPool
 
-    public InternalOrderReference? Get(OrderReference? reference)
-    {
-        if (reference is null)
-        {
-            return null;
-        }
+    public IReadOnlyList<OrderReference> GetAll() => [.. _operationReferences.Values];
 
-        return _operationReferences
-            .SingleOrDefault(pair => pair.Value.OrderNumber == reference.OrderNumber && pair.Value.OperationNumber == reference.OperationNumber)
-            .Value;
-    }
-
+    // References are synchronized with the operations of the order management rather than their usage by links
     // ToDo: References created here are marked Unavailable whenever the pool has not received an update event for the
     // operation yet, even if the IOrderManagement can load it (e.g. operations not yet running). Resolve the operation
     // through the facade instead and synchronize the reference with it. Additionally, the entry keyed by a random Guid
     // is not replaced once the operation is reported (SynchronizeReferenceOf adds a second entry under the operation's
     // identifier), so linked containers keep the stale reference and SingleOrDefault in Get/GetOrCreate throws.
-    public InternalOrderReference GetOrCreate(string orderNumber, string? operationNumber = null)
+    public Task<OrderReference> AcquireAsync(OrderReference reference, CancellationToken cancellationToken = default)
     {
+        var order = reference.OrderNumber;
+        var operation = reference.OperationNumber;
         var existing = _operationReferences.SingleOrDefault(pair =>
-            pair.Value.OrderNumber == orderNumber && pair.Value.OperationNumber == operationNumber,
+            pair.Value.OrderNumber == order && pair.Value.OperationNumber == operation,
             new KeyValuePair<Guid, InternalOrderReference>(Guid.NewGuid(), default)).Key;
 
-        return _operationReferences.GetOrAdd(existing, guid => new(orderNumber, operationNumber)
+        var managedReference = _operationReferences.GetOrAdd(existing, guid => new(order, operation)
         {
             State = ReferenceState.Unavailable
         });
+        return Task.FromResult<OrderReference>(managedReference);
     }
 
-    public IReadOnlyList<OrderReference> GetAll() => [.. _operationReferences.Values];
-
-    // References are synchronized with the operations of the order management rather than their usage by links
-    public Task<OrderReference> AcquireAsync(OrderReference reference, CancellationToken cancellationToken = default)
-        => Task.FromResult<OrderReference>(GetOrCreate(reference.OrderNumber, reference.OperationNumber));
-
-    // TODO: Check actual need for release
+    // References are synchronized with the operations of the order management, not their usage by links
     public void Release(OrderReference? reference)
     {
     }
