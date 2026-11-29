@@ -10,23 +10,13 @@ using NUnit.Framework;
 namespace Moryx.Material.IntegrationTests;
 
 [TestFixture]
-internal sealed class MaterialManagementFacadeTests : TestBase
+internal sealed class MaterialManagementFacadeMaterialFlowTests : TestBase
 {
     // ToDo: Clean up setup of tests
     [SetUp]
     public override async Task SetUp()
     {
         await base.SetUp();
-    }
-
-    [Test]
-    public void GetContainerTypes_InTestEnvironment_ReturnsOnlyTheBaseClass()
-    {
-        // Act
-        var containerTypes = _materialManagement.GetContainerTypes();
-
-        // Assert
-        Assert.That(containerTypes, Is.EquivalentTo([typeof(BasicMaterialContainer)]));
     }
 
     [Test]
@@ -63,6 +53,30 @@ internal sealed class MaterialManagementFacadeTests : TestBase
     }
 
     [Test]
+    public void CancelMaterialRequestAsync_WithPendingRequest_CancelsRequest()
+    {
+        Assert.Ignore("Test stub for IMaterialManagement.CancelMaterialRequestAsync(Guid, CancellationToken).");
+    }
+
+    [Test]
+    public void AnnounceMaterialAsync_WithAnnouncement_RecordsInboundMaterial()
+    {
+        Assert.Ignore("Test stub for IMaterialManagement.AnnounceMaterialAsync(MaterialAnnouncement, CancellationToken).");
+    }
+
+    [Test]
+    public void DropMaterialAnnouncementAsync_WithAnnouncement_DropsAnnouncement()
+    {
+        Assert.Ignore("Test stub for IMaterialManagement.DropMaterialAnnouncementAsync(Guid, CancellationToken).");
+    }
+
+    [Test]
+    public void RegisterContainerAsync_WithContainer_RegistersContainer()
+    {
+        Assert.Ignore("Test stub for IMaterialManagement.RegisterContainerAsync(IMaterialContainer, CancellationToken).");
+    }
+
+    [Test]
     public async Task PreAdviceMaterialAsync_WithExisitingContainer_TransitionsContainerIntoOutboundState()
     {
         // Arrange
@@ -88,48 +102,6 @@ internal sealed class MaterialManagementFacadeTests : TestBase
             Assert.That(outboundStateInformation!.DepartureReason, Is.EqualTo(preAdvice.DepartureReason));
             Assert.That(outboundStateInformation!.EnteredAt, Is.Not.EqualTo(DateTimeOffset.MinValue));
         }
-    }
-
-    [Test]
-    public void GetContainers_WithoutFilter_ReturnsAllContainers()
-    {
-        Assert.Ignore("Test stub for IMaterialManagement.GetContainers().");
-    }
-
-    [Test]
-    public void GetContainers_WithFilter_ReturnsMatchingContainers()
-    {
-        Assert.Ignore("Test stub for IMaterialManagement.GetContainers(Func<IMaterialContainer, bool>).");
-    }
-
-    [Test]
-    public void GetContainer_WithIdentity_ReturnsMatchingContainer()
-    {
-        Assert.Ignore("Test stub for IMaterialManagement.GetContainer(IIdentity).");
-    }
-
-    [Test]
-    public void CancelMaterialRequestAsync_WithPendingRequest_CancelsRequest()
-    {
-        Assert.Ignore("Test stub for IMaterialManagement.CancelMaterialRequestAsync(Guid, CancellationToken).");
-    }
-
-    [Test]
-    public void AnnounceMaterialAsync_WithAnnouncement_RecordsInboundMaterial()
-    {
-        Assert.Ignore("Test stub for IMaterialManagement.AnnounceMaterialAsync(MaterialAnnouncement, CancellationToken).");
-    }
-
-    [Test]
-    public void DropMaterialAnnouncementAsync_WithAnnouncement_DropsAnnouncement()
-    {
-        Assert.Ignore("Test stub for IMaterialManagement.DropMaterialAnnouncementAsync(Guid, CancellationToken).");
-    }
-
-    [Test]
-    public void RegisterContainerAsync_WithContainer_RegistersContainer()
-    {
-        Assert.Ignore("Test stub for IMaterialManagement.RegisterContainerAsync(IMaterialContainer, CancellationToken).");
     }
 
     [Test]
@@ -165,34 +137,5 @@ internal sealed class MaterialManagementFacadeTests : TestBase
         // Act & Assert
         Assert.That(async () => await _materialManagement.DeregisterContainerAsync(unknownContainerId),
             Throws.TypeOf<KeyNotFoundException>(), "Deregistering an unknown container id should throw KeyNotFoundException");
-    }
-
-    // TODO: Split Lineage Tests in seperate test class
-    [Test]
-    public void RecordLineageAsync_WithLineageEvent_RecordsLineageEvent()
-    {
-        Assert.Ignore("Test stub for IMaterialManagement.RecordLineageAsync(ILineageEvent, CancellationToken).");
-    }
-
-    [Test]
-    public void GetLineage_WithContainerId_ReturnsLineageEventsForContainer()
-    {
-        Assert.Ignore("Test stub for IMaterialManagement.GetLineage(long).");
-    }
-
-    [Test]
-    public void GetLineage_WithFilter_ReturnsMatchingLineageEvents()
-    {
-        Assert.Ignore("Test stub for IMaterialManagement.GetLineage(Func<ILineageEvent, bool>).");
-    }
-
-    private sealed class TestIdentity : IIdentity
-    {
-        public string Identifier { get; private set; } = string.Empty;
-
-        public void SetIdentifier(string identifier) => Identifier = identifier;
-
-        public bool Equals(IIdentity? other) =>
-            other is not null && string.Equals(Identifier, other.Identifier, StringComparison.Ordinal);
     }
 }
