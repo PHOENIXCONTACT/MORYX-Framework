@@ -15,6 +15,7 @@ using Moryx.AbstractionLayer.Resources;
 using Moryx.Material.Endpoints.Model;
 using Moryx.Material.Facade;
 using Moryx.Material.Integrations.Orders;
+using Moryx.Orders;
 using Moryx.Tools;
 
 namespace Moryx.Material.Endpoints;
@@ -28,12 +29,14 @@ namespace Moryx.Material.Endpoints;
 [Route("api/moryx/materials/")]
 [Produces("application/json")]
 public class MaterialManagementController(IMaterialManagement materialManagement, IOrderIntegration? orderIntegration,
-    // TODO: Can I get rid of this dependency?
-    IResourceTypeTreeExtended resourceTypeTree, ILogger<MaterialManagementController> logger) : ControllerBase
+    ILogger<MaterialManagementController> logger) : ControllerBase
 {
     private readonly IMaterialManagement _materialManagement = materialManagement
         ?? throw new ArgumentNullException(nameof(materialManagement));
     private readonly IOrderIntegration? _orderIntegration = orderIntegration;
+
+    // TODO: Add logging scopes for all operations targeting a single container adding contianer id, type and identity
+    private readonly ILogger<MaterialManagementController> _logger = logger;
 
     private static readonly JsonSerializerOptions _serializerOptions = new()
     {
@@ -44,6 +47,7 @@ public class MaterialManagementController(IMaterialManagement materialManagement
     #region Material Containers
     #region GET
 
+    /// <inheritdoc cref="IMaterialManagement.GetContainers()"/>
     [HttpGet("containers")]
     [ProducesResponseType(typeof(MaterialContainerModel[]), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -51,9 +55,10 @@ public class MaterialManagementController(IMaterialManagement materialManagement
     public ActionResult<MaterialContainerModel[]> GetContainers()
     {
         var containers = _materialManagement.GetContainers();
-        return Ok(containers.ToModels(resourceTypeTree));
+        return Ok(containers.ToModels(withTypeProvider: _materialManagement));
     }
 
+    /// <inheritdoc cref="IMaterialManagement.GetContainerTypes()"/>
     [HttpGet("containers/types")]
     [ProducesResponseType(typeof(MaterialContainerTypeModel[]), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -64,6 +69,9 @@ public class MaterialManagementController(IMaterialManagement materialManagement
         return Ok(types.Select(t => t.ToModel()).ToArray());
     }
 
+    /// <summary>
+    /// Provides all possible states provided by <see cref="MaterialContainerModel.State"/>
+    /// </summary>
     [HttpGet("containers/states")]
     [ProducesResponseType(typeof(StateClassificationDescriptorModel[]), StatusCodes.Status200OK)]
     [Authorize(Policy = MaterialPermissions.CanRead)]
@@ -76,6 +84,8 @@ public class MaterialManagementController(IMaterialManagement materialManagement
     #endregion
 
     #region POST
+
+    /// <inheritdoc cref="IMaterialManagement.PreAdviceMaterialAsync(MaterialPreAdvice, CancellationToken)"/>
     [HttpPost("containers/pre-advice")]
     [ProducesResponseType(typeof(MaterialContainerModel), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(string), StatusCodes.Status400BadRequest)]
@@ -102,6 +112,8 @@ public class MaterialManagementController(IMaterialManagement materialManagement
     #endregion
 
     #region Delete
+
+    /// <inheritdoc cref="IMaterialManagement.DeregisterContainerAsync(long, CancellationToken)"/>
     [HttpDelete("containers/{id}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(string), StatusCodes.Status400BadRequest)]
@@ -122,7 +134,7 @@ public class MaterialManagementController(IMaterialManagement materialManagement
         }
         catch (KeyNotFoundException)
         {
-            return NotFound($"Container with id '{id}' could not be found.");
+            return NotFound($"Container withTypeProvider id '{id}' could not be found.");
         }
     }
     #endregion
@@ -131,6 +143,11 @@ public class MaterialManagementController(IMaterialManagement materialManagement
 
     private static readonly ConcurrentDictionary<Guid, Channel<string>> _containerStreamSubscribers = new();
 
+    /// <summary>
+    /// Provides a server-sent event (SSE) stream of all container related events.
+    /// </summary>
+    /// <param name="cancellationToken"></param>
+    /// <returns></returns>
     [HttpGet("containers/stream")]
     [ProducesResponseType(typeof(MaterialContainerModel), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(string), StatusCodes.Status400BadRequest)]
@@ -191,11 +208,17 @@ public class MaterialManagementController(IMaterialManagement materialManagement
     #region Order References
     #region GET
 
+    /// <summary>
+    /// Indicates whether the system provides an integration of the <see cref="IOrderManagement"/> with
+    /// <see cref="IMaterialContainer"/>s
+    /// </summary>
+    /// <returns></returns>
     [HttpGet("integrations/orders/available")]
     [ProducesResponseType(typeof(bool), StatusCodes.Status200OK)]
     [Authorize(Policy = MaterialPermissions.CanRead)]
     public ActionResult<bool> HasOrderIntegration() => Ok(_orderIntegration is not null);
 
+    /// <inheritdoc cref="IOrderIntegration.GetOrderReferences()"/>
     [HttpGet("integrations/orders")]
     [ProducesResponseType(typeof(OrderReferenceModel[]), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound, Description = $"Send if {nameof(HasOrderIntegration)} returns false.")]

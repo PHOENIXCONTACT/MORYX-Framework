@@ -19,7 +19,7 @@ internal abstract class TestBase
 {
     protected MoryxTestEnvironment _env = null!;
     protected Mock<IResourceManagement> _resourceManagementMock = null!;
-    protected Mock<IResourceTypeTree> _resourceTypeTreeMock = null!;
+    protected Mock<IResourceTypeTreeExtended> _resourceTypeTreeMock = null!;
 
     protected IMaterialManagement _materialManagement = null!;
 
@@ -48,7 +48,7 @@ internal abstract class TestBase
 
     private void CreateResourceTypeTreeMock()
     {
-        _resourceTypeTreeMock = MoryxTestEnvironment.CreateModuleMock<IResourceTypeTree>();
+        _resourceTypeTreeMock = MoryxTestEnvironment.CreateModuleMock<IResourceTypeTreeExtended>();
         _resourceTypeTreeMock.Setup(t => t.SupportedTypes(It.Is<Type>(t => t == typeof(IMaterialContainer))))
             .Returns((Type constraint) => [new ResourceTypeNodeMock(nameof(BasicMaterialContainer), typeof(BasicMaterialContainer), true),
                 new ResourceTypeNodeMock(nameof(MaterialContainer), typeof(MaterialContainer), false)]);

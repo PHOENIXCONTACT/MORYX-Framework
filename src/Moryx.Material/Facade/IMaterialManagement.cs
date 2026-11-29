@@ -26,6 +26,11 @@ public interface IMaterialManagement
     IReadOnlyList<Type> GetContainerTypes();
 
     /// <summary>
+    /// Retrieves the real (no proxy) <see cref="Type"/> of the <paramref name="container"/>
+    /// </summary>
+    Type GetContainerType(IMaterialContainer container);
+
+    /// <summary>
     /// Returns all registered containers.
     /// </summary>
     /// <returns>All containers known to material management.</returns>

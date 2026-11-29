@@ -35,7 +35,7 @@ public class ModuleController(IModuleContainerFactory containerFactory, IConfigM
     /// Resource type tree is required to discover creatable <see cref="IMaterialContainer"/> resource types.
     /// </summary>
     [RequiredModuleApi(IsStartDependency = true, IsOptional = false)]
-    public IResourceTypeTree ResourceTypes { get; set; }
+    public IResourceTypeTreeExtended ResourceTypes { get; set; }
 
 #pragma warning restore CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
 
