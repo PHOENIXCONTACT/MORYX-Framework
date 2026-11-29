@@ -11,23 +11,17 @@ namespace Moryx.Material.Integrations.Orders.Integrator.Components;
 
 // ToDo: Add logic for references only using an order number without operation number
 [Component(LifeCycle.Singleton, typeof(IOrderReferencesPool))]
-internal class OrderReferencesPool : IOrderReferencesPool
+internal class OrderReferencesPool(IOrderManagement orderManagement) : IOrderReferencesPool
 {
     private readonly ConcurrentDictionary<Guid, InternalOrderReference> _operationReferences = new();
-
-    #region Dependencies
-#pragma warning disable CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
-    public IOrderManagement OrderManagement { get; set; }
-#pragma warning restore CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
-    #endregion
 
     #region Lifecycle
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        OrderManagement.OperationUpdated += OnOperationUpdated;
-        OrderManagement.OperationCompleted += OnOperationCompleted;
+        orderManagement.OperationUpdated += OnOperationUpdated;
+        orderManagement.OperationCompleted += OnOperationCompleted;
 
-        OrderManagement.GetOperations(o => o.State < OperationStateClassification.Completed)
+        orderManagement.GetOperations(o => o.State < OperationStateClassification.Completed)
             .ForEach(SynchronizeReferenceOf);
 
         return Task.CompletedTask;
@@ -67,8 +61,8 @@ internal class OrderReferencesPool : IOrderReferencesPool
 
     public Task StopAsync(CancellationToken cancellationToken)
     {
-        OrderManagement.OperationUpdated -= OnOperationUpdated;
-        OrderManagement.OperationCompleted -= OnOperationCompleted;
+        orderManagement.OperationUpdated -= OnOperationUpdated;
+        orderManagement.OperationCompleted -= OnOperationCompleted;
 
         _operationReferences.Where(r => r.Value.IsValid()).ForEach(Deactivate);
         _operationReferences.Clear();

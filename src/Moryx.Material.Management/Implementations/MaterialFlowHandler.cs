@@ -10,17 +10,10 @@ using Moryx.Material.States;
 namespace Moryx.Material.Management.Components;
 
 [Component(LifeCycle.Singleton, typeof(IMaterialFlowHandler))]
-internal sealed class MaterialFlowHandler : IMaterialFlowHandler, ILoggingComponent
+internal sealed class MaterialFlowHandler(IResourceManagement resourceManagement, IContainerPool pool,
+    IModuleLogger logger) : IMaterialFlowHandler, ILoggingComponent
 {
-    #region Dependencies
-#pragma warning disable CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
-    public IModuleLogger Logger { get; set; }
-
-    public IContainerPool Pool { get; set; }
-
-    public IResourceManagement ResourceManagement { get; set; }
-#pragma warning restore CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
-    #endregion
+    public IModuleLogger Logger { get; set; } = logger;
 
     #region Lifecycle
 
@@ -35,7 +28,7 @@ internal sealed class MaterialFlowHandler : IMaterialFlowHandler, ILoggingCompon
         request.Id ??= Guid.NewGuid().ToString();
 
         // Create a virtual container resource
-        var containerId = await ResourceManagement.CreateUnsafeAsync(targetContainerType, resource =>
+        var containerId = await resourceManagement.CreateUnsafeAsync(targetContainerType, resource =>
         {
             resource.Name = $"Request-{request.Id}";
             resource.Description = "Generated, virtual material container for requested material";
@@ -53,7 +46,7 @@ internal sealed class MaterialFlowHandler : IMaterialFlowHandler, ILoggingCompon
         }, CancellationToken.None);
 
         // ToDo: Make error message more helpful
-        var created = Pool.Get(containerId)
+        var created = pool.Get(containerId)
             ?? throw new InvalidOperationException($"Created container {containerId} not found in pool");
 
         var requestedState = new RequestedStateInformation
@@ -100,7 +93,7 @@ internal sealed class MaterialFlowHandler : IMaterialFlowHandler, ILoggingCompon
         var deregistration = new DeregisteredStateInformation();
         cancellationToken.ThrowIfCancellationRequested();
         container.TransitionTo(deregistration);
-        var isDeleted = await ResourceManagement.DeleteAsync(container.Id, CancellationToken.None);
+        var isDeleted = await resourceManagement.DeleteAsync(container.Id, CancellationToken.None);
         if (!isDeleted)
         {
             Logger.LogWarning("Material container {id}-{name} was deregisted, but failed to be deleted from the underlying {resources}",

@@ -14,17 +14,11 @@ namespace Moryx.Material.Management.Components;
 
 // ToDo: Add logging for tracked containers, i.e. log state changes 
 [Component(LifeCycle.Singleton, typeof(IContainerPool))]
-internal sealed class ContainerPool : IContainerPool
+internal sealed class ContainerPool(IResourceManagement resourceManagement, IModuleLogger logger) : IContainerPool
 {
     private readonly ConcurrentDictionary<long, IMaterialContainer> _containers = new();
 
-    #region Dependencies
-#pragma warning disable CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
-    public IModuleLogger Logger { get; set; }
-
-    public IResourceManagement ResourceManagement { get; set; }
-#pragma warning restore CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
-    #endregion
+    public IModuleLogger Logger { get; set; } = logger;
 
     #region Lifecycle
 
@@ -33,10 +27,10 @@ internal sealed class ContainerPool : IContainerPool
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        ResourceManagement.ResourceAdded += OnResourceAdded;
-        ResourceManagement.ResourceRemoved += OnResourceRemoved;
+        resourceManagement.ResourceAdded += OnResourceAdded;
+        resourceManagement.ResourceRemoved += OnResourceRemoved;
 
-        ResourceManagement.GetResources<IMaterialContainer>().ForEach(Track);
+        resourceManagement.GetResources<IMaterialContainer>().ForEach(Track);
 
         return Task.CompletedTask;
     }
@@ -128,8 +122,8 @@ internal sealed class ContainerPool : IContainerPool
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        ResourceManagement.ResourceAdded -= OnResourceAdded;
-        ResourceManagement.ResourceRemoved -= OnResourceRemoved;
+        resourceManagement.ResourceAdded -= OnResourceAdded;
+        resourceManagement.ResourceRemoved -= OnResourceRemoved;
 
         _containers.Values.ForEach(Untrack);
         _containers.Clear();

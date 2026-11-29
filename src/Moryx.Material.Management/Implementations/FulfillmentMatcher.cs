@@ -7,17 +7,15 @@ using Moryx.Material.States;
 namespace Moryx.Material.Management.Components;
 
 [Component(LifeCycle.Singleton, typeof(IFulfillmentMatcher))]
-internal sealed class FulfillmentMatcher : IFulfillmentMatcher
+internal sealed class FulfillmentMatcher(IContainerPool containerPool) : IFulfillmentMatcher
 {
-    public IContainerPool Pool { get; set; }
-
     public void Start() { }
     public void Stop() { }
 
     public IMaterialContainer? TryMatch(MaterialAnnouncement announcement)
     {
         // Match by request reference first, then by container identity, then by material.
-        var candidates = Pool.GetAll(c => c.State is RequestedStateInformation);
+        var candidates = containerPool.GetAll(c => c.State is RequestedStateInformation);
 
         if (string.IsNullOrEmpty(announcement.RequestReference))
         {
@@ -54,7 +52,7 @@ internal sealed class FulfillmentMatcher : IFulfillmentMatcher
     {
         ArgumentNullException.ThrowIfNull(container);
 
-        var candidates = Pool.GetAll(c => c.State is StateClassification.Requested or StateClassification.Inbound && !ReferenceEquals(c, container));
+        var candidates = containerPool.GetAll(c => c.State is StateClassification.Requested or StateClassification.Inbound && !ReferenceEquals(c, container));
 
         // Match by identity first
         if (container.Identity != null)
