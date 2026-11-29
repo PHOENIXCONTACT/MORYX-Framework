@@ -17,9 +17,12 @@ public interface IMaterialManagement
 
     #endregion
 
-    // TODO: Decide whether we should map READ actions for container from resource facade to here
     #region Read
 
+    /// <summary>
+    /// Retrieves all creatable <see cref="Type"/>s inheriting from <see cref="IMaterialContainer"/> in the
+    /// application context
+    /// </summary>
     IReadOnlyList<Type> GetContainerTypes();
 
     /// <summary>
