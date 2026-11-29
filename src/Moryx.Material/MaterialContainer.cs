@@ -34,13 +34,11 @@ public abstract class MaterialContainer : Resource, IMaterialContainer, IStateCo
     [Display(Name = "Host", Description = "Resource that hosts or holds this container (e.g., carrier, machine, shelf slot).")]
     public IResource? ContainerHost { get; set; }
 
-    // TODO: IdentityEncoder
     /// <summary>
     /// Optional scannable identity of the physical container (e.g., barcode or QR code).
     /// May be <c>null</c> for virtual containers in <see cref="RequestedStateInformation"/> or unlabelled container types.
     /// </summary>
-    [DataMember]
-    [EntrySerialize]
+    [DataMember, EntrySerialize(EncoderType = typeof(IdentityEntryEncoder))]
     [Display(Name = "Container Identity", Description = "Optional scannable identity of the physical container (e.g., barcode, QR code). May be null for virtual or unlabelled containers."), PossibleTypes(typeof(IIdentity))]
     public virtual IIdentity? Identity { get; set; }
 
