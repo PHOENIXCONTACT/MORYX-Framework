@@ -75,6 +75,7 @@ public abstract class MaterialContainerLink<TReference> : MaterialContainerLink
     /// <summary>
     /// Target of a link request that is stored until an integration attaches to this link.
     /// </summary>
+    // Persist the declared type only. Integrations substitute managed subtypes at runtime which must not leak into the persisted data.
     [DataMember, JsonProperty(TypeNameHandling = TypeNameHandling.None)]
     public TReference? PendingTarget { get; private set; }
 
@@ -94,11 +95,6 @@ public abstract class MaterialContainerLink<TReference> : MaterialContainerLink
     /// Whether an <see cref="ILinkHandler{TReference}"/> is currently attached.
     /// </summary>
     public bool IsAttached => _attachment is not null;
-
-    /// <summary>
-    /// Raised after a request was applied to this link.
-    /// </summary>
-    public event EventHandler<LinkAppliedEventArgs<TReference>>? Applied;
 
     /// <summary>
     /// Requests to unlink the currently linked reference.
@@ -247,9 +243,6 @@ public abstract class MaterialContainerLink<TReference> : MaterialContainerLink
             response.Context.AddWarning($"Post-processing of the applied link failed: {e.Message}");
         }
 
-        // TODO: Check whether we need to fire this event here or whether it can be done behind the handler in the background.
-        // The resource already emits the changed event for that matter
-        Applied?.Invoke(this, new LinkAppliedEventArgs<TReference>(attachment.Container, request, response.Context, Reference));
         return LinkingResult.Applied(response.Context);
     }
 

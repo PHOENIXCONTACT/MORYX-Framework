@@ -4,7 +4,7 @@
 using System.Runtime.Serialization;
 using Moryx.AbstractionLayer.Resources;
 
-namespace Moryx.Material.IntegrationTests;
+namespace Moryx.Material.IntegrationTests.Dummies;
 
 /// <summary>
 /// Test resource that hosts <see cref="MaterialContainer"/> instances. Mimics the

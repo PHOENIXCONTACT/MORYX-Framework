@@ -2,23 +2,32 @@
 // Licensed under the Apache License, Version 2.0
 
 using Moryx.Material.Linking;
+using Moryx.Material.TestTools;
 using Moryx.Modules;
-using NUnit.Framework;
 
-namespace Moryx.Material.IntegrationTests;
+namespace Moryx.Material.Tests;
 
 [TestFixture]
 internal sealed class MaterialLinkTests
 {
     private LinkedTestContainer _container = null!;
-    private TestHandler _handler = null!;
+    private TestLinkHandler _handler = null!;
 
     [SetUp]
     public async Task SetUp()
     {
         _container = new LinkedTestContainer { Id = 1, Name = "Test Container" };
         await ((IAsyncInitializablePlugin)_container).InitializeAsync();
-        _handler = new TestHandler();
+        await ((IAsyncPlugin)_container).StartAsync();
+        _handler = new TestLinkHandler();
+    }
+
+    [TearDown]
+    public async Task TearDown()
+    {
+        await ((IAsyncInitializablePlugin)_container).StopAsync();
+        ((IDisposable)_container).Dispose();
+        _container = null!;
     }
 
     [Test]
@@ -38,14 +47,14 @@ internal sealed class MaterialLinkTests
         var result = await _container.First.AttachAsync(_container, _handler);
 
         // Assert
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.Status, Is.EqualTo(LinkingStatus.Applied));
             Assert.That(_container.First.HasPendingRequest, Is.False);
             Assert.That(_container.First.Reference, Is.TypeOf<ManagedTestReference>());
             Assert.That(_container.First.Reference!.Key, Is.EqualTo("A"));
             Assert.That(_handler.Calls, Is.EqualTo(["validate", "applied"]));
-        });
+        }
     }
 
     [Test]
@@ -55,12 +64,12 @@ internal sealed class MaterialLinkTests
         var result = await _container.First.AttachAsync(_container, _handler);
 
         // Assert
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.Null);
             Assert.That(_container.First.IsAttached, Is.True);
             Assert.That(_handler.Calls, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -72,14 +81,14 @@ internal sealed class MaterialLinkTests
         // Assert
         Assert.That(task.IsCompleted, Is.True, "Resource constructors do not await the request, so it must not yield.");
         var result = await task;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo(LinkingStatus.Pending));
             Assert.That(_container.First.HasPendingRequest, Is.True);
             Assert.That(_container.First.PendingTarget!.Key, Is.EqualTo("A"));
             Assert.That(_container.First.Reference, Is.Null);
             Assert.That(_handler.Calls, Is.Empty);
-        });
+        }
     }
 
     [Test]
@@ -92,12 +101,12 @@ internal sealed class MaterialLinkTests
         var result = await _container.First.LinkAsync("A");
 
         // Assert
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo(LinkingStatus.Applied));
             Assert.That(_handler.ReferenceDuringAppliedPhase!.Key, Is.EqualTo("A"));
             Assert.That(_container.Second.Reference, Is.Null, "Links of the same container must be independent.");
-        });
+        }
     }
 
     [Test]
@@ -117,13 +126,13 @@ internal sealed class MaterialLinkTests
         var result = await _container.First.LinkAsync("B");
 
         // Assert
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo(LinkingStatus.Rejected));
             Assert.That(result.Context.HasErrors, Is.True);
             Assert.That(_container.First.Reference!.Key, Is.EqualTo("A"));
             Assert.That(_handler.Calls.Count(c => c == "applied"), Is.EqualTo(1));
-        });
+        }
     }
 
     [Test]
@@ -137,12 +146,12 @@ internal sealed class MaterialLinkTests
         var result = await _container.First.LinkAsync("A");
 
         // Assert
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo(LinkingStatus.Applied));
             Assert.That(_container.First.Reference!.Key, Is.EqualTo("A"));
             Assert.That(result.Context.Entries.Any(e => e.Severity == ValidationSeverity.Warning), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -168,12 +177,12 @@ internal sealed class MaterialLinkTests
         await Task.WhenAll(first, second);
 
         // Assert
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(validationsWhileBlocked, Is.EqualTo(1));
             Assert.That(_container.First.Reference!.Key, Is.EqualTo("B"));
             Assert.That(_handler.Requests[1].Previous!.Key, Is.EqualTo("A"));
-        });
+        }
     }
 
     [Test]
@@ -186,11 +195,11 @@ internal sealed class MaterialLinkTests
         var result = await _container.First.UnlinkAsync();
 
         // Assert
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo(LinkingStatus.Applied));
             Assert.That(_container.First.HasPendingRequest, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -215,12 +224,12 @@ internal sealed class MaterialLinkTests
         var result = await _container.First.UnlinkAsync();
 
         // Assert
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo(LinkingStatus.Pending));
             Assert.That(_container.First.IsUnlinkPending, Is.True);
             Assert.That(_container.First.Reference!.Key, Is.EqualTo("A"));
-        });
+        }
     }
 
     [Test]
@@ -230,7 +239,7 @@ internal sealed class MaterialLinkTests
         await _container.First.AttachAsync(_container, _handler);
 
         // Act
-        _container.First.Detach(new TestHandler());
+        _container.First.Detach(new TestLinkHandler());
 
         // Assert
         Assert.That(_container.First.IsAttached, Is.True);
@@ -245,35 +254,5 @@ internal sealed class MaterialLinkTests
 
         // Act & Assert
         Assert.Throws<InvalidOperationException>(() => _container.First.Substitute(new TestReference("B")));
-    }
-
-    private sealed class TestHandler : ILinkHandler<TestReference>
-    {
-        public List<string> Calls { get; } = [];
-
-        public List<LinkingRequest<TestReference>> Requests { get; } = [];
-
-        public Func<LinkingRequest<TestReference>, Task<LinkingResponse<TestReference>>>? Validate { get; set; }
-
-        public Exception? AppliedException { get; set; }
-
-        public TestReference? ReferenceDuringAppliedPhase { get; private set; }
-
-        public Task<LinkingResponse<TestReference>> ValidateAsync(IMaterialContainer container, LinkingRequest<TestReference> request,
-            CancellationToken cancellationToken)
-        {
-            Calls.Add("validate");
-            Requests.Add(request);
-            return Validate?.Invoke(request) ?? Task.FromResult(new LinkingResponse<TestReference>(new ValidationContext(),
-                request.Target is null ? null : new ManagedTestReference(request.Target.Key)));
-        }
-
-        public Task OnAppliedAsync(IMaterialContainer container, LinkingRequest<TestReference> request,
-            LinkingResponse<TestReference> response, CancellationToken cancellationToken)
-        {
-            Calls.Add("applied");
-            ReferenceDuringAppliedPhase = ((LinkedTestContainer)container).First.Reference;
-            return AppliedException is null ? Task.CompletedTask : Task.FromException(AppliedException);
-        }
     }
 }

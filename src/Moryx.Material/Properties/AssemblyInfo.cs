@@ -3,4 +3,5 @@
 
 using System.Runtime.CompilerServices;
 
+[assembly: InternalsVisibleTo("Moryx.Material.Tests")]
 [assembly: InternalsVisibleTo("Moryx.Material.IntegrationTests")]

@@ -100,7 +100,7 @@ internal sealed class OrderIntegrationTests
         await RestartModuleAsync();
 
         // Assert
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(container.OrderLink.Reference, Is.Not.Null);
             Assert.That(container.OrderLink.Reference, Is.Not.SameAs(originalReference));
@@ -109,7 +109,7 @@ internal sealed class OrderIntegrationTests
             Assert.That(container.OrderLink.Reference.State, Is.EqualTo(ReferenceState.Active));
             Assert.That(container.OrderLink.Reference.Status, Is.EqualTo(OperationStateClassification.Ready));
             Assert.That(container.OrderLink.Reference.Source, Is.TypeOf<TestOperationSource>());
-        });
+        }
     }
 
     [Test]
@@ -124,7 +124,7 @@ internal sealed class OrderIntegrationTests
         await RestartModuleAsync();
 
         // Assert
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(container.OrderLink.Reference, Is.Not.Null);
             Assert.That(container.OrderLink.Reference, Is.Not.SameAs(originalReference));
@@ -133,7 +133,7 @@ internal sealed class OrderIntegrationTests
             Assert.That(container.OrderLink.Reference.State, Is.EqualTo(ReferenceState.Unavailable));
             Assert.That(container.OrderLink.Reference.Status, Is.Null);
             Assert.That(container.OrderLink.Reference.Source, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -150,7 +150,7 @@ internal sealed class OrderIntegrationTests
         RaiseContainerStateChanged(container, new AvailableStateInformation());
 
         // Assert
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(container.OrderLink.Reference, Is.Not.Null);
             Assert.That(container.OrderLink.Reference, Is.Not.SameAs(originalReference));
@@ -159,7 +159,7 @@ internal sealed class OrderIntegrationTests
             Assert.That(container.OrderLink.Reference.Status, Is.EqualTo(OperationStateClassification.Running));
             Assert.That(container.OrderLink.Reference.Source, Is.TypeOf<TestOperationSource>());
             Assert.That(container.OrderLink.Reference.State, Is.EqualTo(ReferenceState.Active));
-        });
+        }
     }
 
     [Test]
@@ -176,7 +176,7 @@ internal sealed class OrderIntegrationTests
         var result = await container.OrderLink.LinkAsync(OrderNumber, OperationNumber);
 
         // Assert
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo(LinkingStatus.Applied));
             Assert.That(container.OrderLink.Reference, Is.Not.Null);
@@ -185,7 +185,7 @@ internal sealed class OrderIntegrationTests
             Assert.That(container.OrderLink.Reference.State, Is.EqualTo(ReferenceState.Active));
             Assert.That(container.OrderLink.Reference.Status, Is.EqualTo(OperationStateClassification.Running));
             Assert.That(container.OrderLink.Reference.Source, Is.TypeOf<TestOperationSource>());
-        });
+        }
     }
 
     // TODO: This behaviour should be coming from a hook, optionally we would definitely want unknown orders to be linkable
@@ -201,12 +201,12 @@ internal sealed class OrderIntegrationTests
         var result = await container.OrderLink.LinkAsync("UNKNOWN-ORDER", "9999");
 
         // Assert
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo(LinkingStatus.Rejected));
             Assert.That(result.Context.HasErrors, Is.True);
             Assert.That(container.OrderLink.Reference, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -223,41 +223,14 @@ internal sealed class OrderIntegrationTests
         var result = await container.OrderLink.LinkAsync(OrderNumber, OperationNumber);
 
         // Assert
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Status, Is.EqualTo(LinkingStatus.Rejected));
             Assert.That(result.Context.Entries.Single().HookType, Is.EqualTo(typeof(BlockingOrderLinkingHook)));
             Assert.That(BlockingOrderLinkingHook.RequestCount, Is.EqualTo(1));
             Assert.That(BlockingOrderLinkingHook.AppliedCount, Is.Zero);
             Assert.That(container.OrderLink.Reference, Is.Null);
-        });
-    }
-
-    [Test]
-    public async Task LinkAsync_BeforeContainerIsRegistered_IsProcessedOnceContainerIsRegistered()
-    {
-        // Arrange
-        var operation = CreateAndAddOperation(OrderNumber, OperationNumber, OperationStateClassification.Ready);
-        RaiseOperationUpdatedToRunning(operation);
-        var container = await CreateAndAddContainer();
-        var applied = new TaskCompletionSource<LinkAppliedEventArgs<OrderReference>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        container.OrderLink.Applied += (_, e) => applied.TrySetResult(e);
-
-        // Act
-        // Like a resource constructor, the link is requested before the integration knows the container
-        var pending = await container.OrderLink.LinkAsync(OrderNumber, OperationNumber);
-        RaiseContainerStateChanged(container, new AvailableStateInformation());
-
-        // Assert
-        var appliedArgs = await applied.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Multiple(() =>
-        {
-            Assert.That(pending.Status, Is.EqualTo(LinkingStatus.Pending));
-            Assert.That(appliedArgs.Container, Is.SameAs(container));
-            Assert.That(container.OrderLink.HasPendingRequest, Is.False);
-            Assert.That(container.OrderLink.Reference!.OrderNumber, Is.EqualTo(OrderNumber));
-            Assert.That(container.OrderLink.Reference.State, Is.EqualTo(ReferenceState.Active));
-        });
+        }
     }
 
     // TODO: Remove dependency to products here, add a dummy link instead
@@ -281,7 +254,7 @@ internal sealed class OrderIntegrationTests
         var productResult = await container.ProductLink.LinkAsync("PRD01-01");
 
         // Assert
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(container.Links, Has.Count.EqualTo(2));
             Assert.That(orderResult.Status, Is.EqualTo(LinkingStatus.Applied));
@@ -289,7 +262,7 @@ internal sealed class OrderIntegrationTests
             // No product integration is running in this environment
             Assert.That(productResult.Status, Is.EqualTo(LinkingStatus.Pending));
             Assert.That(container.ProductLink.PendingTarget!.ProductIdentity, Is.EqualTo("PRD01-01"));
-        });
+        }
     }
 
     [Test]
@@ -304,11 +277,11 @@ internal sealed class OrderIntegrationTests
         RaiseOperationUpdatedToRunning(operation);
 
         // Assert
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(container.OrderLink.Reference!.State, Is.EqualTo(ReferenceState.Active));
             Assert.That(container.OrderLink.Reference.Status, Is.EqualTo(OperationStateClassification.Running));
-        });
+        }
     }
 
     [Test]
@@ -323,11 +296,11 @@ internal sealed class OrderIntegrationTests
         RaiseOperationCompleted(operation);
 
         // Assert
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(container.OrderLink.Reference!.State, Is.EqualTo(ReferenceState.Inactive));
             Assert.That(container.OrderLink.Reference.Status, Is.EqualTo(OperationStateClassification.Completed));
-        });
+        }
     }
 
     [Test]
@@ -341,12 +314,12 @@ internal sealed class OrderIntegrationTests
         var references = _orderIntegration.GetOrderReferences();
 
         // Assert
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(references, Has.Count.EqualTo(1));
             Assert.That(references.Single().OrderNumber, Is.EqualTo(OrderNumber));
             Assert.That(references.Single().OperationNumber, Is.EqualTo(OperationNumber));
-        });
+        }
     }
 
     private async Task RestartModuleAsync()

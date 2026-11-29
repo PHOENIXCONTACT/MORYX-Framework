@@ -38,7 +38,7 @@ internal sealed class MaterialManagementFacadeTests : TestBase
         // Assert
         var container = _materialManagement.GetContainers().Single();
         var requestedStateInformation = container.StateInformation as RequestedStateInformation;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(container, Is.SameAs(requestedContainer));
             Assert.That(container.Id, Is.GreaterThan(0));
@@ -52,7 +52,7 @@ internal sealed class MaterialManagementFacadeTests : TestBase
             Assert.That(requestedStateInformation!.RequestId, Is.EqualTo(DummyMaterialRequest.Id));
             Assert.That(requestedStateInformation.ExpectedArrival, Is.EqualTo(DummyMaterialRequest.ExpectedArrival));
             Assert.That(requestedStateInformation.IsPartiallyFulfilled, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -80,14 +80,14 @@ internal sealed class MaterialManagementFacadeTests : TestBase
         // Assert
         var result = _materialManagement.GetContainers().Single();
         var outboundStateInformation = container.StateInformation as OutboundStateInformation;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(result, Is.SameAs(container));
             Assert.That(result.State, Is.EqualTo(StateClassification.Outbound));
             Assert.That(outboundStateInformation, Is.Not.Null);
             Assert.That(outboundStateInformation!.DepartureReason, Is.EqualTo(preAdvice.DepartureReason));
-            Assert.That(outboundStateInformation!.EnteredAt, Is.Not.Null);
-        });
+            Assert.That(outboundStateInformation!.EnteredAt, Is.Not.EqualTo(DateTimeOffset.MinValue));
+        }
     }
 
     [Test]
@@ -148,11 +148,11 @@ internal sealed class MaterialManagementFacadeTests : TestBase
 
         // Assert
         var deregisteredStateInformation = container.StateInformation as DeregisteredStateInformation;
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(container.State, Is.EqualTo(StateClassification.Deregistered));
             Assert.That(deregisteredStateInformation, Is.Not.Null);
-        });
+        }
         _resourceManagementMock.Verify(r => r.DeleteAsync(containerId, It.IsAny<CancellationToken>()), Times.Once);
     }
 

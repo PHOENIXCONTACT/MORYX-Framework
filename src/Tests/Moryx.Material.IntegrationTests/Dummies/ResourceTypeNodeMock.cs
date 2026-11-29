@@ -4,13 +4,12 @@
 using System.Reflection;
 using Moryx.AbstractionLayer.Resources;
 
-namespace Moryx.Material.IntegrationTests;
+namespace Moryx.Material.IntegrationTests.Dummies;
 
 public class ResourceTypeNodeMock(string name, Type resourceType, bool creatable) : IResourceTypeNode
 {
     public string Name { get; private set; } = name;
 
-    // TODO: Why is IResourceTypeNode.ResourceType public set
     public Type ResourceType { get; set; } = resourceType;
 
     public bool Creatable { get; private set; } = creatable;

@@ -1,8 +1,7 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
@@ -13,10 +12,12 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Moq" />
     <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers" />
     <PackageReference Include="NUnit3TestAdapter" />
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Moryx.Material.TestTools\Moryx.Material.TestTools.csproj" />
     <ProjectReference Include="..\..\Moryx.Material\Moryx.Material.csproj" />
     <ProjectReference Include="..\..\Moryx.Material.Management\Moryx.Material.Management.csproj" />
     <ProjectReference Include="..\..\Moryx.Resources.Management\Moryx.Resources.Management.csproj" />

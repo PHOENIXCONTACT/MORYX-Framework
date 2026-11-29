@@ -2,8 +2,10 @@
 // Licensed under the Apache License, Version 2.0
 
 using Moryx.AbstractionLayer.Resources;
+using Moryx.Material.IntegrationTests.Dummies;
 using Moryx.Material.Linking;
 using Moryx.Material.States;
+using Moryx.Material.TestTools;
 using Moryx.Resources.Management;
 using Moryx.TestTools.IntegrationTest;
 using Moryx.Tools;
@@ -16,6 +18,12 @@ internal sealed class MaterialContainerTests
 {
     private MoryxTestEnvironment _env = null!;
     private IResourceManagement _resourceManagement = null!;
+
+    [OneTimeSetUp]
+    public void OneTimeSetup()
+    {
+        AppDomainBuilder.LoadAssemblies();
+    }
 
     [SetUp]
     public async Task SetUp()
@@ -69,12 +77,12 @@ internal sealed class MaterialContainerTests
 
         // Assert
         var container = _resourceManagement.GetResource<IMaterialContainer>(containerId);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(container, Is.Not.Null);
             Assert.That(container.Id, Is.GreaterThan(0));
             Assert.That(container.State, Is.EqualTo(StateClassification.Uninitialized));
-        });
+        }
     }
 
     [Test]
@@ -96,7 +104,7 @@ internal sealed class MaterialContainerTests
 
         // Assert
         var container = _resourceManagement.GetResource<IMaterialContainer>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(container, Is.Not.Null);
             Assert.That(container.Id, Is.GreaterThan(0));
@@ -104,7 +112,7 @@ internal sealed class MaterialContainerTests
             Assert.That(container.Material, Is.EqualTo(material));
             Assert.That(container.Quantity, Is.EqualTo(quantity));
             Assert.That(container.Unit, Is.EqualTo(unit));
-        });
+        }
     }
 
     [Test]
@@ -124,7 +132,7 @@ internal sealed class MaterialContainerTests
 
         // Assert
         var container = _resourceManagement.GetResource<IMaterialContainer>();
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(container, Is.Not.Null);
             Assert.That(container.Id, Is.GreaterThan(0));
@@ -132,7 +140,7 @@ internal sealed class MaterialContainerTests
             Assert.That(container.Material, Is.EqualTo(request.Material));
             Assert.That(container.Quantity, Is.EqualTo(request.RequestedQuantity));
             Assert.That(container.Unit, Is.EqualTo(request.Unit));
-        });
+        }
     }
 
     /// <summary>
@@ -193,12 +201,12 @@ internal sealed class MaterialContainerTests
 
         // Assert
         var link = _resourceManagement.ReadUnsafe(containerId, resource => ((LinkedTestContainer)resource).First);
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(link.HasPendingRequest, Is.True);
             Assert.That(link.PendingTarget!.Key, Is.EqualTo("A"));
             Assert.That(link.Reference, Is.Null);
-        });
+        }
     }
 
     [Test]
@@ -208,7 +216,7 @@ internal sealed class MaterialContainerTests
         var containerId = await _resourceManagement.CreateUnsafeAsync(typeof(LinkedTestContainer), async resource =>
         {
             var container = (LinkedTestContainer)resource;
-            await container.First.AttachAsync(container, new ManagingHandler());
+            await container.First.AttachAsync(container, new TestLinkHandler());
             await container.First.LinkAsync("A");
         });
 
@@ -221,7 +229,7 @@ internal sealed class MaterialContainerTests
             var container = (LinkedTestContainer)resource;
             return (container.First, container.Second, container.Links);
         });
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(first.Reference, Is.TypeOf<TestReference>(),
                 "The managed subtype of an integration must not leak into the persisted data");
@@ -230,16 +238,6 @@ internal sealed class MaterialContainerTests
             Assert.That(second.Reference, Is.Null);
             Assert.That(links, Is.EquivalentTo(new MaterialContainerLink[] { first, second }),
                 "Restored links must be the instances discovered by the container.");
-        });
-    }
-
-    private sealed class ManagingHandler : ILinkHandler<TestReference>
-    {
-        public Task<LinkingResponse<TestReference>> ValidateAsync(IMaterialContainer container, LinkingRequest<TestReference> request,
-            CancellationToken cancellationToken)
-            => Task.FromResult(new LinkingResponse<TestReference>(new ValidationContext(), new ManagedTestReference(request.Target!.Key)));
-
-        public Task OnAppliedAsync(IMaterialContainer container, LinkingRequest<TestReference> request, LinkingResponse<TestReference> response,
-            CancellationToken cancellationToken) => Task.CompletedTask;
+        }
     }
 }

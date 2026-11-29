@@ -145,6 +145,7 @@
     <Project Path="src/Tests/Moryx.Drivers.Mqtt.Tests/Moryx.Drivers.Mqtt.Tests.csproj" />
     <Project Path="src/Tests/Moryx.Drivers.OpcUa.Tests/Moryx.Drivers.OpcUa.Tests.csproj" />
     <Project Path="src/Tests/Moryx.FactoryMonitor.Endpoints.Tests/Moryx.FactoryMonitor.Endpoints.Tests.csproj" />
+    <Project Path="src/Tests/Moryx.Material.Tests/Moryx.Material.Tests.csproj" Id="e20d4849-78a3-4728-be6c-5a34b0bada58" />
     <Project Path="src/Tests/Moryx.Media.Endpoints.Tests/Moryx.Media.Endpoints.Tests.csproj" />
     <Project Path="src/Tests/Moryx.Media.Server.Tests/Moryx.Media.Server.Tests.csproj" />
     <Project Path="src/Tests/Moryx.Model.Tests/Moryx.Model.Tests.csproj" />
@@ -178,6 +179,7 @@
     <Project Path="src/Tests/Moryx.Container.TestPlugin/Moryx.Container.TestPlugin.csproj" />
     <Project Path="src/Tests/Moryx.Container.TestRootPlugin/Moryx.Container.TestRootPlugin.csproj" />
     <Project Path="src/Tests/Moryx.Container.TestTools/Moryx.Container.TestTools.csproj" />
+    <Project Path="src/Tests/Moryx.Material.TestTools/Moryx.Material.TestTools.csproj" />
   </Folder>
   <Folder Name="/VisualInstructions/">
     <Project Path="src/Moryx.Resources.VisualInstructions/Moryx.Resources.VisualInstructions.csproj" />
