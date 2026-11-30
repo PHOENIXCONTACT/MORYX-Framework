@@ -39,7 +39,7 @@ internal class JobManager : IJobManager, IDisposable
     /// <summary>
     /// Indicator if job processing is active
     /// </summary>
-    private bool _running;
+    private volatile bool _running;
 
     /// <summary>
     /// Thread that works on the task queue
@@ -78,7 +78,7 @@ internal class JobManager : IJobManager, IDisposable
     {
         _running = false;
         // wait until all events are processed 
-        while (_taskQueue.PendingElements > 0)
+        while (_taskQueue?.PendingElements > 0)
         {
             Thread.Sleep(1);
         }
@@ -88,9 +88,9 @@ internal class JobManager : IJobManager, IDisposable
     public void Dispose()
     {
         JobList.StateChanged -= OnJobStateChanged;
-        _scheduler.SlotAvailable -= OnSlotsAvailable;
-        _scheduler.Scheduled -= OnJobScheduled;
-        _scheduler.Suspended -= OnJobSuspended;
+        _scheduler?.SlotAvailable -= OnSlotsAvailable;
+        _scheduler?.Scheduled -= OnJobScheduled;
+        _scheduler?.Suspended -= OnJobSuspended;
     }
 
     private void ReloadJobs()
@@ -260,7 +260,7 @@ internal class JobManager : IJobManager, IDisposable
             _taskQueue.Enqueue(() => ProcessJobState(eventArgs));
             JobStorage.UpdateState(eventArgs.JobData, eventArgs.CurrentState);
         }
-        else if (_running)
+        else
         {
             _taskQueue.Enqueue(() => ProcessJobCompleted(eventArgs.JobData));
         }
@@ -279,13 +279,16 @@ internal class JobManager : IJobManager, IDisposable
 
     private void ProcessJobCompleted(IJobData completedJob)
     {
-        try
+        if (_running)
         {
-            _scheduler.JobUpdated(completedJob.Job, JobClassification.Completed);
-        }
-        catch (Exception ex)
-        {
-            Logger.Log(LogLevel.Error, ex, "Failed to forward completed job to scheduler");
+            try
+            {
+                _scheduler.JobUpdated(completedJob.Job, JobClassification.Completed);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Failed to forward completed job {Id} to scheduler", completedJob.Id);
+            }
         }
 
         JobList.Remove(completedJob, JobStorage.Save);
