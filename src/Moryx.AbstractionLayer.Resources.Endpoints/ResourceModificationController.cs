@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.Extensions.Logging;
 using Moryx.Serialization;
 using Moryx.Tools;
 using Moryx.Runtime.Modules;
@@ -14,8 +15,6 @@ using Moryx.Configuration;
 using System.Runtime.Serialization;
 using System.ComponentModel.DataAnnotations;
 using Moryx.AbstractionLayer.Resources.Endpoints.Models;
-using Moryx.AbstractionLayer.Resources.Endpoints.Properties;
-using Moryx.AspNetCore;
 
 namespace Moryx.AbstractionLayer.Resources.Endpoints;
 
@@ -26,19 +25,22 @@ namespace Moryx.AbstractionLayer.Resources.Endpoints;
 [Route("api/moryx/resources/")]
 [Produces("application/json")]
 //TODO: Rename to ResourceManagementController in next major version
-public class ResourceModificationController : ControllerBase
+public partial class ResourceModificationController : ControllerBase
 {
     private readonly IResourceManagement _resourceManagement;
     private readonly IResourceTypeTree _resourceTypeTree;
     private readonly ResourceSerialization _serialization;
+    private readonly ILogger<ResourceModificationController> _logger;
 
     public ResourceModificationController(IResourceManagement resourceManagement,
         IResourceTypeTree resourceTypeTree,
         IModuleManager moduleManager,
-        IServiceProvider serviceProvider)
+        IServiceProvider serviceProvider,
+        ILogger<ResourceModificationController> logger)
     {
         _resourceManagement = resourceManagement ?? throw new ArgumentNullException(nameof(resourceManagement));
         _resourceTypeTree = resourceTypeTree ?? throw new ArgumentNullException(nameof(resourceTypeTree));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         ArgumentNullException.ThrowIfNull(moduleManager);
         ArgumentNullException.ThrowIfNull(serviceProvider);
         var module = moduleManager.AllModules.FirstOrDefault(module => module is IFacadeContainer<IResourceManagement>);
@@ -89,7 +91,7 @@ public class ResourceModificationController : ControllerBase
     /// <returns>An array of resource models.</returns>
     [HttpGet("query")]
     [ProducesResponseType(typeof(ResourceModel[]), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(MoryxExceptionResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     [Authorize(Policy = ResourcePermissions.CanViewTree)]
     public ActionResult<ResourceModel[]> GetResources([FromQuery] ResourceQuery query)
@@ -109,7 +111,7 @@ public class ResourceModificationController : ControllerBase
     /// <returns>The full model of the requested resource.</returns>
     [HttpGet("{id}")]
     [ProducesResponseType(typeof(ResourceModel), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(MoryxExceptionResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     [Authorize(Policy = ResourcePermissions.CanViewDetails)]
     public ActionResult<ResourceModel> GetDetails(long id)
@@ -117,7 +119,7 @@ public class ResourceModificationController : ControllerBase
         var converter = new ResourceToModelConverter(_resourceTypeTree, _serialization);
         var resourceModel = _resourceManagement.ReadUnsafe(id, r => converter.GetDetails(r));
         if (resourceModel is null)
-            return NotFound(new MoryxExceptionResponse { Title = string.Format(Strings.ResourceNotFoundException_ById_Message, id) });
+            return ResourceNotFound(id);
 
         return resourceModel;
     }
@@ -139,13 +141,13 @@ public class ResourceModificationController : ControllerBase
     [HttpPost("{id}/invoke/{method}")]
     [ProducesResponseType(typeof(Entry), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType(typeof(MoryxExceptionResponse), StatusCodes.Status404NotFound)]
-    [ProducesResponseType(typeof(MoryxExceptionResponse), StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     [Authorize(Policy = ResourcePermissions.CanInvokeMethod)]
     public async Task<ActionResult<Entry>> InvokeMethod(long id, string method, Entry parameters)
     {
         if (!_resourceManagement.GetResourcesUnsafe<IResource>(r => r.Id == id).Any())
-            return NotFound(new MoryxExceptionResponse { Title = string.Format(Strings.ResourceNotFoundException_ById_Message, id) });
+            return ResourceNotFound(id);
 
         Entry entry = null;
         try
@@ -158,11 +160,14 @@ public class ResourceModificationController : ControllerBase
         }
         catch (MissingMethodException)
         {
-            return NotFound(new MoryxExceptionResponse { Title = $"Method '{method}' does not exist on resource {id}. Please check spelling and access modifier (has to be `public` or `internal`)." });
+            return MethodNotFound(method, id);
         }
-        catch (Exception e)
+        catch (Exception ex)
         {
-            return UnprocessableEntity(new MoryxExceptionResponse { Title = $"Method '{method}' failed: {e.Message}." });
+            _logger.LogError(ex,
+                "Unhandled exception while invoking method {Method} on resource {ResourceId}",
+                method, id);
+            return MethodFailed(method);
         }
 
         return entry is null ? NoContent() : Ok(entry);
@@ -191,8 +196,8 @@ public class ResourceModificationController : ControllerBase
     /// </returns>
     [HttpPost("types/{type}")]
     [ProducesResponseType(typeof(ResourceModel), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(MoryxExceptionResponse), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(MoryxExceptionResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     [Authorize(Policy = ResourcePermissions.CanAdd)]
     public Task<ActionResult<ResourceModel>> ConstructWithParameters(string type, string method = null, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] Entry arguments = null)
@@ -211,12 +216,12 @@ public class ResourceModificationController : ControllerBase
         {
             resource = (Resource)Activator.CreateInstance(_resourceTypeTree[type].ResourceType);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            return NotFound(new MoryxExceptionResponse
-            {
-                Title = Strings.ResourceManagementController_ResourceNotFound
-            });
+            _logger.LogError(ex,
+                "Failed to construct resource of type {Type}",
+                type);
+            return ResourceTypeNotFound(type);
         }
 
         ValueProviderExecutor.Execute(resource, new ValueProviderExecutorSettings()
@@ -242,7 +247,15 @@ public class ResourceModificationController : ControllerBase
         catch (Exception e)
         {
             if (e is ArgumentException or SerializationException or ValidationException)
-                return BadRequest(new MoryxExceptionResponse { Title = e.Message });
+            {
+                _logger.LogWarning(e,
+                    "Invalid argument while constructing resource of type {Type} via method {Method}",
+                    type, method?.Name);
+                return InvalidArgument();
+            }
+            _logger.LogError(e,
+                "Unhandled exception while constructing resource of type {Type} via method {Method}",
+                type, method?.Name);
             throw;
         }
     }
@@ -258,14 +271,14 @@ public class ResourceModificationController : ControllerBase
     /// <returns>The saved resource model with its assigned ID.</returns>
     [HttpPost]
     [ProducesResponseType(typeof(ResourceModel), StatusCodes.Status201Created)]
-    [ProducesResponseType(typeof(MoryxExceptionResponse), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(MoryxExceptionResponse), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     [Authorize(Policy = ResourcePermissions.CanAdd)]
     public async Task<ActionResult<ResourceModel>> Save(ResourceModel model)
     {
         if (_resourceManagement.GetResourcesUnsafe<IResource>(r => r.Id == model.Id).Any())
-            return Conflict(new MoryxExceptionResponse { Title = $"Resource '{model.Id}' already exists. Use PUT /{model.Id} to update it." });
+            return ResourceAlreadyExists(model.Id);
         try
         {
             var id = await _resourceManagement.CreateUnsafeAsync(_resourceTypeTree[model.Type].ResourceType, async (r) =>
@@ -285,7 +298,15 @@ public class ResourceModificationController : ControllerBase
         catch (Exception e)
         {
             if (e is ArgumentException or SerializationException or ValidationException)
-                return BadRequest(new MoryxExceptionResponse { Title = e.Message });
+            {
+                _logger.LogWarning(e,
+                    "Invalid argument while saving resource of type {Type}",
+                    model?.Type);
+                return InvalidArgument();
+            }
+            _logger.LogError(e,
+                "Unhandled exception while saving resource of type {Type}",
+                model?.Type);
             throw;
         }
     }
@@ -419,14 +440,14 @@ public class ResourceModificationController : ControllerBase
     /// <returns>The resource model as it exists in the database after the update.</returns>
     [HttpPut("{id}")]
     [ProducesResponseType(typeof(ResourceModel), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(MoryxExceptionResponse), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(MoryxExceptionResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     [Authorize(Policy = ResourcePermissions.CanEdit)]
     public async Task<ActionResult<ResourceModel>> Update(long id, ResourceModel model)
     {
         if (!_resourceManagement.GetResourcesUnsafe<IResource>(r => r.Id == id).Any())
-            return NotFound(new MoryxExceptionResponse { Title = string.Format(Strings.ResourceNotFoundException_ById_Message, id) });
+            return ResourceNotFound(id);
 
         try
         {
@@ -445,7 +466,15 @@ public class ResourceModificationController : ControllerBase
         catch (Exception e)
         {
             if (e is ArgumentException or SerializationException or ValidationException)
-                return BadRequest(new MoryxExceptionResponse { Title = e.Message });
+            {
+                _logger.LogWarning(e,
+                    "Invalid argument while updating resource with id {ResourceId}",
+                    id);
+                return InvalidArgument();
+            }
+            _logger.LogError(e,
+                "Unhandled exception while updating resource with id {ResourceId}",
+                id);
             throw;
         }
 
@@ -462,19 +491,18 @@ public class ResourceModificationController : ControllerBase
     /// </returns>
     [HttpDelete("{id}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType(typeof(MoryxExceptionResponse), StatusCodes.Status404NotFound)]
-    [ProducesResponseType(typeof(MoryxExceptionResponse), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     [Authorize(Policy = ResourcePermissions.CanDelete)]
     public async Task<ActionResult> Remove(long id)
     {
         if (!_resourceManagement.GetResourcesUnsafe<IResource>(r => r.Id == id).Any())
-            return NotFound(new MoryxExceptionResponse { Title = string.Format(Strings.ResourceNotFoundException_ById_Message, id) });
+            return ResourceNotFound(id);
 
         var deleted = await _resourceManagement.DeleteAsync(id);
         if (!deleted)
-            return Conflict(new MoryxExceptionResponse { Title = $"Resource {id} cannot be deleted while it is still referenced by other resources."});
-
+            return ResourceReferenceConflict(id);
         return NoContent();
     }
 
@@ -505,9 +533,9 @@ public class ResourceModificationController : ControllerBase
 
             var referenceCondition = _query.ReferenceCondition;
             var references = (from property in node.PropertiesOfResourceType
-                let att = property.GetCustomAttribute<ResourceReferenceAttribute>()
-                where att != null
-                select new { property, att }).ToList();
+                              let att = property.GetCustomAttribute<ResourceReferenceAttribute>()
+                              where att != null
+                              select new { property, att }).ToList();
 
             // Find properties matching the condition
             PropertyInfo[] matches;
