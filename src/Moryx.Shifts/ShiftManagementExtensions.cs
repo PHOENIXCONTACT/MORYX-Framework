@@ -1,10 +1,6 @@
 // Copyright (c) 2026 Phoenix Contact GmbH & Co. KG
 // Licensed under the Apache License, Version 2.0
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
-
 namespace Moryx.Shifts;
 
 public static class ShiftManagementExtensions
@@ -16,7 +12,10 @@ public static class ShiftManagementExtensions
         public IEnumerable<Shift> GetShifts(DateOnly? earliestDate, DateOnly? latestDate)
         {
             IEnumerable<Shift> shifts = source.Shifts;
-            if (!earliestDate.HasValue && !latestDate.HasValue) return shifts;
+            if (!earliestDate.HasValue && !latestDate.HasValue)
+            {
+                return shifts;
+            }
 
             if (earliestDate.HasValue)
             {
@@ -33,7 +32,10 @@ public static class ShiftManagementExtensions
 
         public IEnumerable<ShiftAssignement> GetShiftAssignements(DateOnly? earliestDate, DateOnly? latestDate)
         {
-            if (!earliestDate.HasValue && !latestDate.HasValue) return source.ShiftAssignements;
+            if (!earliestDate.HasValue && !latestDate.HasValue)
+            {
+                return source.ShiftAssignements;
+            }
 
             IEnumerable<Shift> shifts = source.GetShifts(earliestDate, latestDate);
             return source.ShiftAssignements.Where(a => shifts.Contains(a.Shift));

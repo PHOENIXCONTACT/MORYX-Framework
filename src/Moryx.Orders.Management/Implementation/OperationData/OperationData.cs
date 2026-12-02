@@ -1,17 +1,17 @@
 // Copyright (c) 2026 Phoenix Contact GmbH & Co. KG
 // Licensed under the Apache License, Version 2.0
 
-using Moryx.ControlSystem.Jobs;
+using Microsoft.Extensions.Logging;
 using Moryx.AbstractionLayer.Products;
 using Moryx.AbstractionLayer.Recipes;
 using Moryx.Container;
+using Moryx.ControlSystem.Jobs;
 using Moryx.Logging;
 using Moryx.Orders.Management.Assignment;
 using Moryx.Orders.Management.Model;
 using Moryx.StateMachines;
 using Moryx.Tools;
 using Moryx.Users;
-using Microsoft.Extensions.Logging;
 
 namespace Moryx.Orders.Management;
 
@@ -200,7 +200,7 @@ internal class OperationData : IOperationData, IAsyncStateContext, ILoggingCompo
         {
             if (update.OperationSource.Type != Operation.Source.Type)
             {
-                throw new InvalidOperationException("Type of the operation source cannot be changed");
+                throw new InvalidOperationException("Type of the operation source cannot be changed.");
             }
 
             Operation.Source = update.OperationSource;
@@ -219,6 +219,31 @@ internal class OperationData : IOperationData, IAsyncStateContext, ILoggingCompo
         if (update.PlannedEnd.HasValue)
         {
             Operation.PlannedEnd = update.PlannedEnd.Value;
+        }
+
+        if (update.TotalAmount.HasValue)
+        {
+            Operation.TotalAmount = update.TotalAmount.Value;
+        }
+
+        if (update.OverDeliveryAmount.HasValue)
+        {
+            Operation.OverDeliveryAmount = update.OverDeliveryAmount.Value;
+        }
+
+        if (update.UnderDeliveryAmount.HasValue)
+        {
+            Operation.UnderDeliveryAmount = update.UnderDeliveryAmount.Value;
+        }
+
+        if (update.TargetCycleTime.HasValue)
+        {
+            Operation.TargetCycleTime = update.TargetCycleTime.Value;
+        }
+
+        if (update.TargetStock is not null)
+        {
+            Operation.TargetStock = update.TargetStock;
         }
 
         await _savingContext.SaveOperation(this);
@@ -538,12 +563,12 @@ internal class OperationData : IOperationData, IAsyncStateContext, ILoggingCompo
 
         if (orderAdvice is { Amount: <= 0 })
         {
-            ThrowError("Amount less then or equals zero cannot be adviced!");
+            ThrowError("Amount less then or equals zero cannot be adviced.");
         }
 
         if (pickPartAdvice != null && !Operation.Parts.Contains(pickPartAdvice.Part))
         {
-            ThrowError("The part to advice is not part of the operation!");
+            ThrowError("The part to advice is not part of the operation.");
         }
 
         if (orderAdvice == null && pickPartAdvice == null)
@@ -842,7 +867,7 @@ internal class OperationData : IOperationData, IAsyncStateContext, ILoggingCompo
             }
 
             var missingAmounts = _operationData.ExecuteCountStrategy(() => _countStrategy.MissingAmounts(_operationData.Operation),
-                nameof(_countStrategy.MissingAmounts),Array.Empty<DispatchContext>());
+                nameof(_countStrategy.MissingAmounts), Array.Empty<DispatchContext>());
 
             if (missingAmounts.Count == 0)
             {

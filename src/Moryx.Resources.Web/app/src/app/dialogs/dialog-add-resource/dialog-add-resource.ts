@@ -6,7 +6,7 @@
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { MatDialogRef, MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { TranslatePipe } from '@ngx-translate/core';
-import { TranslationConstants } from '@app/extensions/translation-constants';
+import { TranslationConstants } from '@app/translation-constants';
 import { ResourceModel, ResourceTypeModel } from '../../api/models';
 import { MatListModule, MatSelectionListChange } from '@angular/material/list';
 import { CacheResourceService } from '@app/services/cache-resource.service';
@@ -14,7 +14,7 @@ import { ResourceConstructionParameters } from '@app/models/ResourceConstruction
 import { MatStepper, MatStepperModule } from '@angular/material/stepper';
 import { CommonModule } from '@angular/common';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MethodEntry, NavigableEntryEditor } from '@moryx/ngx-web-framework/entry-editor';
+import { Entry, MethodEntry, NavigableEntryEditor } from '@moryx/ngx-web-framework/entry-editor';
 import { MatIconModule } from '@angular/material/icon';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -84,6 +84,15 @@ export class DialogAddResource implements OnInit {
 
   protected onCtorSelectionChanged(event: MatSelectionListChange) {
     this.selectedCtor.update(() => event.options[0].value);
+  }
+
+  protected onParametersChange(parameters: Entry) {
+    this.selectedCtor.update(ctor => {
+      if (!ctor) {
+        return ctor;
+      }
+      return { ...ctor, parameters: parameters };
+    });
   }
 
   protected createResult(): ResourceConstructionParameters {

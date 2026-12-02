@@ -5,7 +5,6 @@ using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Moryx.Logging;
-using Moryx.ProcessData.Listener;
 using Moryx.TestTools.UnitTest;
 using Moryx.Tools;
 using WireMock.RequestBuilders;
@@ -40,7 +39,6 @@ public class InfluxDbListenerV2Test
 
         _config = CreateListenerConfig();
         _config.UseTls = useSsl;
-        _config.Proxy = useSsl ? string.Empty : "http://proxy.europe.phoenixcontact.com:8080/";
         _config.BypassProxyOnLocalHost = true;
     }
 

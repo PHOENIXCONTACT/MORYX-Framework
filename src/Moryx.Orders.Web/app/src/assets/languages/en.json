@@ -43,7 +43,10 @@
       "STAGING_INDICATOR": "Staging indicator"
     },
     "FILTERS": {
-      "HIDE_COMPLETED": "Hide completed"
+      "HIDE_COMPLETED": "Hide completed",
+      "FILTER_TERM": "Filter Term",
+      "FILTER_TERM_DESCRIPTION": "Filters by order, operation, product or state",
+      "RESET": "Reset"
     },
     "EMPTY_LOG": "This log is empty",
     "FAILED_LOADING": "The connection to the server could not be established. Please check your network connection or try again later.",
@@ -59,7 +62,11 @@
     "WORKPLAN": "Workplan",
     "CLASSIFICATION": "Classification",
     "PROPERTIES": "Properties",
-    "VERSION": "Version"
+    "VERSION": "Version",
+    "GO_BACK": "Go back",
+    "EDIT": "Edit",
+    "SAVE": "Save",
+    "CANCEL": "Cancel"
   },
   "DOCUMENTS": {
     "DOCUMENTS_OF": "Documents of",
@@ -76,7 +83,6 @@
     "UNDERDELIVERY": "Underdelivery",
     "REPORTED": "Reported",
     "SUCCESS": "Success",
-    "ESTIMATED": "Estimated",
     "SCRAP": "Scrap",
     "COMMENT": "Comment",
     "CONFIRMATION": "Confirmation",
@@ -128,9 +134,6 @@
     "ORDER": "Order",
     "PRODUCT": "Product"
   },
-  "DISMISS": "DISMISS",
   "CANCEL": "CANCEL",
-  "CONFIRM": "CONFIRM",
-  "DEFAULT_MESSAGE": "Something went wrong on the server.",
-  "SERVER_NOT_REACHABLE": "The server is unreachable, please check your internet connection or proxy settings."
+  "CONFIRM": "CONFIRM"
 }

@@ -106,7 +106,7 @@ internal class OperationManager : IOperationManager, ILoggingComponent
     /// <inheritdoc />
     public Task Adjust(IOperationData operationData, User user, int amount)
     {
-        if (!user.SignedIn)
+        if (!ModuleConfig.Users.IgnoreUserStatus && !user.SignedIn)
         {
             throw new InvalidOperationException("User for the begin of the operation was not signed in.");
         }
@@ -123,13 +123,19 @@ internal class OperationManager : IOperationManager, ILoggingComponent
         var canFinal = operationData.State.CanFinalReport;
 
         if (canPartial == false && canFinal == false)
+        {
             restrictions.Add(new ReportRestriction(false, false, Strings.OperationManager_NoReportErrorText, RestrictionSeverity.Error));
+        }
 
         if (!canPartial && canFinal)
+        {
             restrictions.Add(new ReportRestriction(false, true, Strings.OperationManager_NoPartialReportErrorText, RestrictionSeverity.Warning));
+        }
 
         if (canPartial && !canFinal)
+        {
             restrictions.Add(new ReportRestriction(true, false, Strings.OperationManager_NoFinalReportErrorText, RestrictionSeverity.Warning));
+        }
 
         // Collect external restrictions
         var externalRequest = new ReportRequestEventArgs(operationData, reportType);

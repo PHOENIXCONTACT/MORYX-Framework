@@ -13,7 +13,7 @@ namespace Moryx.Container;
 /// Selector that uses the given config object to determine component name and execute initialize.
 /// The Create method must have the first parameter "config" of type T.
 /// </summary>
-internal class ConfigBasedComponentSelector : DefaultTypedFactoryComponentSelector, IConfigBasedComponentSelector
+internal sealed class ConfigBasedComponentSelector : DefaultTypedFactoryComponentSelector, IConfigBasedComponentSelector
 {
     private const string ConfigParameterName = "config";
     private const string CancellationTokenParameterName = "cancellationToken";
@@ -27,6 +27,7 @@ internal class ConfigBasedComponentSelector : DefaultTypedFactoryComponentSelect
     protected override string GetComponentName(MethodInfo method, object[] arguments)
     {
         var config = (IPluginConfig)arguments[0];
+        ArgumentException.ThrowIfNullOrEmpty(config.PluginName);
         return config.PluginName;
     }
 
@@ -63,7 +64,9 @@ internal class ConfigBasedComponentSelector : DefaultTypedFactoryComponentSelect
             {
                 ExecuteInitialize(targetComponentType, configType, instance, config, kernel);
                 if (!isAsync)
+                {
                     return instance;
+                }
 
                 // Warn if mixing sync initialize with async factory
                 kernel.Logger.WarnFormat(CultureInfo.InvariantCulture,
@@ -109,7 +112,7 @@ internal class ConfigBasedComponentSelector : DefaultTypedFactoryComponentSelect
                 " nor " + nameof(IAsyncConfiguredInitializable<>) + ". Ensure the component lifecycle is properly initialized.",
                 targetComponentType.FullName, configType.FullName);
 
-            return instance;
+            return isAsync ? ToTypedTask(targetComponentType, Task.FromResult(instance)) : instance;
         });
 
         return createFunc;
@@ -127,9 +130,8 @@ internal class ConfigBasedComponentSelector : DefaultTypedFactoryComponentSelect
         }
         catch (Exception e)
         {
-            kernel.Logger.ErrorFormat(e, CultureInfo.InvariantCulture,
-                "Error during initialization of component {0} with config {1}: {2}",
-                componentType.FullName, configType.FullName);
+            var invocationException = HandleInitializeInvocationException(componentType, configType, kernel, e);
+            throw invocationException;
         }
     }
 
@@ -153,11 +155,20 @@ internal class ConfigBasedComponentSelector : DefaultTypedFactoryComponentSelect
         }
         catch (Exception e)
         {
-            kernel.Logger.ErrorFormat(e, CultureInfo.InvariantCulture,
-                "Error during async initialization of component {0} with config {1}: {2}",
-                componentType.FullName, configType.FullName);
-            return Task.FromException(e);
+            var invocationException = HandleInitializeInvocationException(componentType, configType, kernel, e);
+            return Task.FromException(invocationException);
         }
+    }
+
+    private static InvalidOperationException HandleInitializeInvocationException(Type componentType, Type configType, IKernelInternal kernel, Exception exception)
+    {
+        var message = string.Format(CultureInfo.InvariantCulture,
+            "Error during initialization of component '{0}' with config '{1}'",
+            componentType.FullName, configType.FullName);
+
+        kernel.Logger.ErrorFormat(exception, message);
+
+        return new InvalidOperationException(message, exception);
     }
 
     private static object ToTypedTask(Type targetComponentType, Task<object> originalTask)
@@ -171,7 +182,7 @@ internal class ConfigBasedComponentSelector : DefaultTypedFactoryComponentSelect
         return typedTask;
     }
 
-    private class TaskHelperClass
+    private sealed class TaskHelperClass
     {
         public static Task<T> CastTaskResult<T>(Task<object> task)
         {

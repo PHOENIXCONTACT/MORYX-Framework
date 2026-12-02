@@ -44,7 +44,9 @@ public class PossibleValuesSerialization : DefaultSerialization
         var possibleValuesAtt = attributeProvider.GetCustomAttribute<PossibleValuesAttribute>();
         // We can not create prototypes for possible primitives
         if (possibleValuesAtt == null || IsPrimitiveCollection(memberType))
+        {
             return base.Prototypes(memberType, attributeProvider);
+        }
 
         // Create prototypes from possible values
         var list = new List<EntryPrototype>();
@@ -58,16 +60,35 @@ public class PossibleValuesSerialization : DefaultSerialization
     }
 
     /// <see cref="T:Moryx.Serialization.ICustomSerialization"/>
-    public override EntryPossible[] PossibleValues(Type memberType, ICustomAttributeProvider attributeProvider)
+    public override EntryPossible[] PossibleValues(Type memberType, ICustomAttributeProvider attributeProvider) => PossibleValues(memberType, attributeProvider, null);
+
+    /// <inheritdoc/>
+    public override EntryPossible[] PossibleValues(Type memberType, ICustomAttributeProvider attributeProvider, object instance = null)
     {
         var possibleValuesAttribute = attributeProvider.GetCustomAttribute<PossibleValuesAttribute>();
         // Possible values for primitive collections only apply to members
         if (possibleValuesAttribute == null || IsPrimitiveCollection(memberType))
+        {
             return base.PossibleValues(memberType, attributeProvider);
+        }
 
         // Use attribute
-        var values = possibleValuesAttribute.GetValues(Container, ServiceProvider);
-        return EntryPossible.FromStrings(values?.Distinct());
+        return GetEntryPossibles(possibleValuesAttribute, instance);
+    }
+
+    private EntryPossible[] GetEntryPossibles(PossibleValuesAttribute possibleValuesAttribute, object instance = null)
+    {
+        IEnumerable<EntryPossible> possibles;
+        if (possibleValuesAttribute.RequiresPossibleValuesContext)
+        {
+            var context = new PossibleValuesContext(instance, ServiceProvider, Container);
+            possibles = possibleValuesAttribute.GetPossibleValues(context);
+        }
+        else
+        {
+            possibles = possibleValuesAttribute.GetPossibleValues(Container, ServiceProvider);
+        }
+        return possibles?.DistinctBy(p => p?.Key).ToArray();
     }
 
     /// <summary>
@@ -76,7 +97,9 @@ public class PossibleValuesSerialization : DefaultSerialization
     private static bool IsPrimitiveCollection(Type memberType)
     {
         if (!EntryConvert.IsCollection(memberType))
+        {
             return false;
+        }
 
         var elementType = EntryConvert.ElementType(memberType);
         return EntryConvert.ValueOrStringType(elementType);
@@ -92,8 +115,7 @@ public class PossibleValuesSerialization : DefaultSerialization
         }
 
         // Use attribute
-        var values = valuesAttribute.GetValues(Container, ServiceProvider);
-        return EntryPossible.FromStrings(values?.Distinct());
+        return GetEntryPossibles(valuesAttribute);
     }
 
     /// <see cref="T:Moryx.Serialization.ICustomSerialization"/>
@@ -116,11 +138,15 @@ public class PossibleValuesSerialization : DefaultSerialization
 
         var att = attributeProvider.GetCustomAttribute<PossibleValuesAttribute>();
         if (att == null || !att.OverridesConversion || value.Type == EntryValueType.Collection)
+        {
             return base.ConvertValue(memberType, attributeProvider, mappedEntry, currentValue);
+        }
 
         // If old and current type are identical, keep the object
         if (value.Type == EntryValueType.Class && currentValue != null && currentValue.GetType().Name == value.Current)
+        {
             return currentValue;
+        }
 
         var instance = att.Parse(Container, ServiceProvider, mappedEntry.Value.Current);
         if (mappedEntry.Value.Type == EntryValueType.Class)

@@ -1,7 +1,6 @@
 // Copyright (c) 2026 Phoenix Contact GmbH & Co. KG
 // Licensed under the Apache License, Version 2.0
 
-using System.Threading.Tasks;
 using Moq;
 using Moryx.Users;
 using NUnit.Framework;
@@ -35,7 +34,7 @@ public class OperationDataCreateTests : OperationDataTestBase
 
         // Act - Assert
         Assert.That(operationData.State.IsFailed);
-        Assert.DoesNotThrowAsync(operationData.Assign);
+        await Assert.DoesNotThrowAsync(operationData.Assign);
         await operationData.AssignCompleted(true);
         Assert.DoesNotThrow(() => operationData.Adjust(10, new User()));
     }

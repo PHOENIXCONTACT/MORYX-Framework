@@ -1,9 +1,6 @@
 // Copyright (c) 2026 Phoenix Contact GmbH & Co. KG
 // Licensed under the Apache License, Version 2.0
 
-using System;
-using System.Threading;
-using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Moryx.Configuration;
 using Moryx.Container;
@@ -11,7 +8,7 @@ using Moryx.Runtime.Modules;
 
 namespace Moryx.Runtime.Tests.Modules;
 
-internal class TestModule : ServerModuleBase<TestConfig>
+internal sealed class TestModule : ServerModuleBase<TestConfig>
 {
     public TestModule(IModuleContainerFactory containerFactory, IConfigManager configManager, ILoggerFactory loggerManagement)
         : base(containerFactory, configManager, loggerManagement)
@@ -31,19 +28,21 @@ internal class TestModule : ServerModuleBase<TestConfig>
     /// </summary>
     public InvokedMethod LastInvoke { get; set; }
 
-    public int RetryCount { get; set; }
+    public int InitializeCalls { get; private set; }
+    public int StartCalls { get; private set; }
 
     public TestConfig MyConfig => Config;
 
     protected override Task OnInitializeAsync(CancellationToken cancellationToken)
     {
+        InitializeCalls++;
         LastInvoke = InvokedMethod.Initialize;
         switch (CurrentMode)
         {
             case TestMode.MoryxException:
                 throw new TestException();
             case TestMode.SystemException:
-                throw new Exception("I am done here!");
+                throw new Exception("I am done here.");
         }
 
         return Task.CompletedTask;
@@ -51,14 +50,14 @@ internal class TestModule : ServerModuleBase<TestConfig>
 
     protected override Task OnStartAsync(CancellationToken cancellationToken)
     {
+        StartCalls++;
         LastInvoke = InvokedMethod.Start;
-        RetryCount++;
         switch (CurrentMode)
         {
             case TestMode.MoryxException:
                 throw new TestException();
             case TestMode.SystemException:
-                throw new Exception("I am done here!");
+                throw new Exception("I am done here.");
         }
         return Task.CompletedTask;
     }
@@ -71,7 +70,7 @@ internal class TestModule : ServerModuleBase<TestConfig>
             case TestMode.MoryxException:
                 throw new TestException();
             case TestMode.SystemException:
-                throw new Exception("I am done here!");
+                throw new Exception("I am done here.");
         }
         return Task.CompletedTask;
     }

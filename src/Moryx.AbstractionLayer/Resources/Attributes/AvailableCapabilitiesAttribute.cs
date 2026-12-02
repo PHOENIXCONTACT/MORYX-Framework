@@ -45,12 +45,16 @@ public class AvailableCapabilitiesAttribute : PossibleValuesAttribute
         _capabilitiesFilter = baseType.IsAssignableFrom;
     }
 
-    /// <summary>
-    /// Names of available capabilities
-    /// </summary>
+    /// <inheritdoc />
     public override IEnumerable<string> GetValues(IContainer pluginContainer, IServiceProvider serviceProvider)
     {
         return GetCapabilities().Keys;
+    }
+
+    /// <inheritdoc />
+    public override IEnumerable<EntryPossible> GetPossibleValues(IContainer localContainer, IServiceProvider serviceProvider)
+    {
+        return GetCapabilities().Select(pair => pair.Value.ToEntryPossible(pair.Key));
     }
 
     /// <summary>
@@ -66,12 +70,16 @@ public class AvailableCapabilitiesAttribute : PossibleValuesAttribute
     {
         // Value Types can be instantiated like this
         if (type.IsValueType)
+        {
             return Activator.CreateInstance(type);
+        }
 
         // Check if there is a default constructor for that type
         var defaultCtor = type.GetConstructor(Type.EmptyTypes);
         if (defaultCtor != null)
+        {
             return Activator.CreateInstance(type);
+        }
 
         // If nothing helps: get a parameter constructor and instanciate default values for the parameters.
         var constructorInfo = type.GetConstructors().First();

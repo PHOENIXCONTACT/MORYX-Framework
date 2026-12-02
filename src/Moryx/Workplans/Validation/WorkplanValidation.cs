@@ -14,6 +14,8 @@ internal static class WorkplanValidation
     private static readonly IWorkplanValidator[] Validators =
     [
         new DeadEndValidator(),
+        new InfiniteLoopValidator(),
+        new LuckyStreakValidator(),
         new LoneWolfValidator()
     ];
 
@@ -31,7 +33,9 @@ internal static class WorkplanValidation
         foreach (var validator in Validators)
         {
             if (aspects.HasFlag(validator.TargetAspect))
+            {
                 valid &= validator.Validate(workplan, errors);
+            }
         }
 
         return new ValidationResult

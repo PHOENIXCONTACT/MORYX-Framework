@@ -15,7 +15,6 @@ public class CastleContainer : IContainer
     #region Constructors
 
     private readonly IWindsorContainer _container;
-
     private readonly IDictionary<Type, string> _strategies;
 
     /// <summary>
@@ -25,19 +24,39 @@ public class CastleContainer : IContainer
         : this(new Dictionary<Type, string>())
     {
     }
+
     /// <summary>
     /// Create container with strategies
     /// </summary>
-    /// <param name="strategies"></param>
+    // TODO: Change in next major - remove this constructor and make serviceProvider non-optional
     public CastleContainer(IDictionary<Type, string> strategies)
+        : this(strategies, null)
+    {
+    }
+
+    /// <summary>
+    /// Create container with strategies and an optional <see cref="IServiceProvider"/>
+    /// to bridge the ServiceProvider into the module container.
+    /// </summary>
+    /// <param name="strategies">Strategy configuration for component resolution</param>
+    /// <param name="serviceProvider">Optional ServiceProvider to bridge into the container</param>
+    /// <param name="serviceProviderTypeFilter">Optional filter to exclude types from bridging</param>
+    public CastleContainer(IDictionary<Type, string> strategies, IServiceProvider serviceProvider, Predicate<Type> serviceProviderTypeFilter = null)
     {
         _strategies = strategies;
 
-        // Boot up the container 
+        // Boot up the container
         _container = new WindsorContainer();
 
         _container.AddFacility<TypedFactoryFacility>();
-        _container.AddFacility<MoryxFacility>(mf => mf.AddStrategies(strategies));
+        _container.AddFacility<MoryxFacility>(facility =>
+        {
+            facility.AddStrategies(strategies);
+            if (serviceProvider != null)
+            {
+                facility.SetServiceProvider(serviceProvider, serviceProviderTypeFilter);
+            }
+        });
 
         // Self registration for framework functionality
         RegisterInstance([typeof(IContainer)], this, null);
@@ -51,15 +70,21 @@ public class CastleContainer : IContainer
     public object Resolve(Type service, string name)
     {
         if (name == null && _strategies.TryGetValue(service, out var strategy))
+        {
             name = strategy;
+        }
 
         // Resolve by name if given or determined
         if (name != null && _container.Kernel.HasComponent(name))
+        {
             return _container.Resolve(name, service);
+        }
 
         // Resolve by type if found
         if (_container.Kernel.HasComponent(service))
+        {
             return _container.Resolve(service);
+        }
 
         // Otherwise return null
         return null;
@@ -92,7 +117,9 @@ public class CastleContainer : IContainer
         // Make sure component is not registered yet
         var componentName = name ?? type.FullName;
         if (_container.Kernel.HasComponent(componentName))
+        {
             return;
+        }
 
         var registration = Component.For(services).ImplementedBy(type);
 
@@ -151,7 +178,9 @@ public class CastleContainer : IContainer
         var registration = Component.For(services).Instance(instance);
 
         if (!string.IsNullOrEmpty(name))
+        {
             registration.Named(name);
+        }
 
         _container.Register(registration);
     }

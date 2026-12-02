@@ -116,14 +116,18 @@ internal class OrderManagementFacade : IOrderManagement, IFacadeControl
     private void OnOperationReportRequest(object sender, ReportRequestEventArgs e)
     {
         if (OperationReportRequest == null)
+        {
             return;
+        }
 
         var request = new OperationReportRequestEventArgs(e.OperationData.Operation, e.ReportType);
 
         OperationReportRequest(this, request);
 
         foreach (var restriction in request.Restrictions)
+        {
             e.AddRestriction(restriction);
+        }
     }
 
     public IReadOnlyList<Operation> GetOperations(Func<Operation, bool> filter)
@@ -171,7 +175,7 @@ internal class OrderManagementFacade : IOrderManagement, IFacadeControl
             }
             catch
             {
-                throw new ArgumentException("Operation source must be serializable", nameof(source));
+                throw new ArgumentException("Operation source must be serializable.", nameof(source));
             }
         }
 
@@ -197,6 +201,7 @@ internal class OrderManagementFacade : IOrderManagement, IFacadeControl
     public Task BeginOperationAsync(Operation operation, int amount, User user, CancellationToken cancellationToken = default)
     {
         ValidateHealthState();
+        user ??= UserManagement.DefaultUser;
 
         var operationData = GetOperationDataSave(operation);
         return OperationManager.Adjust(operationData, user, amount);
@@ -253,7 +258,9 @@ internal class OrderManagementFacade : IOrderManagement, IFacadeControl
     {
         var operationData = OperationDataPool.Get(operation);
         if (operationData == null)
-            throw new ArgumentException($"Operation with identifier {operation.Identifier} not found");
+        {
+            throw new ArgumentException($"Operation with identifier {operation.Identifier} not found.");
+        }
 
         return operationData.UpdateAsync(update, cancellationToken);
     }
@@ -262,7 +269,9 @@ internal class OrderManagementFacade : IOrderManagement, IFacadeControl
     {
         var operationData = OperationDataPool.Get(operation);
         if (operationData == null)
-            throw new ArgumentException($"Operation with identifier {operation.Identifier} not found");
+        {
+            throw new ArgumentException($"Operation with identifier {operation.Identifier} not found.");
+        }
 
         return operationData;
     }
@@ -306,7 +315,9 @@ internal class OrderManagementFacade : IOrderManagement, IFacadeControl
         var operationData = OperationDataPool.Get(operation);
         var operationLogger = LoggerProvider.GetLogger(operationData);
         if (operationLogger == null)
+        {
             return Array.Empty<OperationLogMessage>();
+        }
 
         return operationLogger.Messages;
     }

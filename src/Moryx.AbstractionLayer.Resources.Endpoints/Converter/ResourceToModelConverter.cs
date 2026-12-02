@@ -12,7 +12,7 @@ namespace Moryx.AbstractionLayer.Resources.Endpoints;
 /// <summary>
 /// Converts Resources to ResourceModel
 /// </summary>
-internal class ResourceToModelConverter
+internal class ResourceToModelConverter(IResourceTypeTree typeTree, ICustomSerialization serialization)
 {
     /// <summary>
     /// Type cache to avoid redundant conversions AND make use of WCFs "IsReference" feature
@@ -29,20 +29,9 @@ internal class ResourceToModelConverter
     /// </summary>
     private readonly Dictionary<Resource, ResourceModel> _resourceCache = new();
 
-    protected ICustomSerialization Serialization { get; }
+    protected ICustomSerialization Serialization { get; } = serialization;
 
-    protected IResourceTypeTree TypeController { get; }
-
-    /// <summary>
-    /// Constructor
-    /// </summary>
-    /// <param name="typeController"></param>
-    /// <param name="serialization"></param>
-    public ResourceToModelConverter(IResourceTypeTree typeController, ICustomSerialization serialization)
-    {
-        TypeController = typeController;
-        Serialization = serialization;
-    }
+    protected IResourceTypeTree TypeTree { get; } = typeTree;
 
     /// <summary>
     /// Convert a resource instance
@@ -51,7 +40,11 @@ internal class ResourceToModelConverter
     /// <returns></returns>
     public ResourceModel GetDetails(Resource current)
     {
-        if (current == null) return null;
+        if (current == null)
+        {
+            return null;
+        }
+
         return ToModel(current, false);
     }
 
@@ -63,17 +56,19 @@ internal class ResourceToModelConverter
     /// <returns></returns>
     protected ResourceModel ToModel(Resource current, bool partially)
     {
-        if (current == null) return null;
+        if (current == null)
+        {
+            return null;
+        }
+
         // Extract model
         var model = new ResourceModel
         {
             Id = current.Id,
-
             Name = current.Name,
             Description = current.Description,
-
-            // Use simplified type reference
-            Type = current.ResourceType(),
+            Type = (TypeTree is IResourceTypeTreeExtended extended) ? extended.GetNode(current).ResourceType.FullName :
+                current.GetType().FullName
         };
 
         // Set partial flag or load complex properties depending on details depth
@@ -106,7 +101,7 @@ internal class ResourceToModelConverter
     private ResourceReferenceModel[] ConvertReferences(Resource current)
     {
         var name = current.GetType().FullName;
-        var node = TypeController[name];
+        var node = TypeTree[name];
 
         // Find all reference properties on the object
         var referenceProperties = node.References;
@@ -131,7 +126,9 @@ internal class ResourceToModelConverter
         // We can not set current targets if we do not have any
         var value = property.GetValue(current);
         if (value == null)
+        {
             return referenceModel;
+        }
 
         // Convert referenced resource objects and possible instance types
         var referenceTargets = (value as IEnumerable<IResource>) ?? [(IResource)value];
@@ -161,7 +158,9 @@ internal class ResourceToModelConverter
     {
         // If there are no overrides the only limitation is the target type
         if (!referenceOverrides.TryGetValue(property.Name, out var myOverrides))
+        {
             return [targetType];
+        }
 
         // Otherwise find all types that limit the reference type without redundancies. This means eliminating all types
         // represented by another type
@@ -185,7 +184,9 @@ internal class ResourceToModelConverter
         var resType = node.ResourceType;
 
         if (TypeCache.TryGetValue(node.Name, out var cachedType))
+        {
             return cachedType;
+        }
 
         // Remove generic arguments from type name
         var typeModel = new ResourceTypeModel
@@ -231,9 +232,12 @@ internal class ResourceToModelConverter
         // Get type constraints
         Type targetType = property.PropertyType;
         if (referenceModel.IsCollection)
+        {
             targetType = EntryConvert.ElementType(targetType);
+        }
+
         var typeConstraints = MergeTypeConstraints(property, targetType, overrides);
-        referenceModel.SupportedTypes = TypeController.SupportedTypes(typeConstraints).Select(t => t.Name).ToArray();
+        referenceModel.SupportedTypes = TypeTree.SupportedTypes(typeConstraints).Select(t => t.Name).ToArray();
 
         return referenceModel;
     }

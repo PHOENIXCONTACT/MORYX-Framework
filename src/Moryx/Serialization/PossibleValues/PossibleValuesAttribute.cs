@@ -12,6 +12,11 @@ namespace Moryx.Serialization;
 public abstract class PossibleValuesAttribute : Attribute
 {
     /// <summary>
+    /// A flag indicating that the attribute requires a non-null <see cref="PossibleValuesContext"/>
+    /// </summary>
+    public bool RequiresPossibleValuesContext { get; set; }
+
+    /// <summary>
     /// Flag if this member implements its own string to value conversion
     /// </summary>
     public abstract bool OverridesConversion { get; }
@@ -21,10 +26,35 @@ public abstract class PossibleValuesAttribute : Attribute
     /// </summary>
     public abstract bool UpdateFromPredecessor { get; }
 
+    // TODO: Remove both GetValues in next major MORYX release and make GetPossibleValues abstract
     /// <summary>
     /// Extract possible values from local or global DI registration
     /// </summary>
     public abstract IEnumerable<string> GetValues(IContainer localContainer, IServiceProvider serviceProvider);
+
+    /// <summary>
+    /// Extract possible values from the given <paramref name="context"/>
+    /// </summary>
+    /// <param name="context">context of the possible value</param>
+    public virtual IEnumerable<string> GetValues(PossibleValuesContext context = null)
+    {
+        yield break;
+    }
+
+    /// <summary>
+    /// Extract possible values with display name and description from local or global DI registration.
+    /// The keys must match <see cref="GetValues(IContainer, IServiceProvider)"/>.
+    /// </summary>
+    public virtual IEnumerable<EntryPossible> GetPossibleValues(IContainer localContainer, IServiceProvider serviceProvider) =>
+        EntryPossible.FromStrings(GetValues(localContainer, serviceProvider));
+
+    /// <summary>
+    /// Extract possible values with display name and description from the given <paramref name="context"/>.
+    /// The keys must match <see cref="GetValues(PossibleValuesContext)"/>.
+    /// </summary>
+    /// <param name="context">context of the possible value</param>
+    public virtual IEnumerable<EntryPossible> GetPossibleValues(PossibleValuesContext context = null) =>
+        EntryPossible.FromStrings(GetValues(context));
 
     /// <summary>
     /// Parse value from string using local or global DI container

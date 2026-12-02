@@ -53,10 +53,14 @@ public class ProcessBindingResolverFactory : BindingResolverFactory
         resolver = resolver.Extend(new PartLinkShortCut());
 
         if (property == nameof(IIdentity.Identifier))
+        {
             return resolver.Extend(new IdentifierShortCut());
+        }
 
         if (property == nameof(ProductType) || property == nameof(ProductInstance.Type))
+        {
             return resolver.Extend(new ProductResolver(property));
+        }
 
         return base.AddToChain(resolver, property);
     }
@@ -88,7 +92,7 @@ public class PartLinkShortCut : BindingResolverBase
         // 3. Make sure we do not have a naming conflict
         if (linkResult != null && prodResult != null)
         {
-            throw new InvalidOperationException("Binding value inconclusive on part link and product!");
+            throw new InvalidOperationException("Binding value inconclusive on part link and product.");
         }
 
         return linkResult != null ? partLink : partLink.Product;
@@ -110,7 +114,17 @@ public class IdentifierShortCut : BindingResolverBase
     /// <inheritdoc />
     protected override object Resolve(object source)
     {
-        return (source as IIdentifiableObject)?.Identity?.Identifier;
+        if (source is IIdentifiableObject identifiableObject)
+        {
+            return identifiableObject.Identity?.Identifier;
+        }
+
+        if (source is IIdentity identity)
+        {
+            return identity.Identifier;
+        }
+
+        return null;
     }
 
     /// <inheritdoc />
@@ -142,15 +156,15 @@ public class ProductResolver : BindingResolverBase
         switch (source)
         {
             case Process process:
-            {
-                var product = (process.Recipe as IProductRecipe)?.Product;
-                return product;
-            }
+                {
+                    var product = (process.Recipe as IProductRecipe)?.Product;
+                    return product;
+                }
             case Activity activity:
-            {
-                var product = (activity.Process.Recipe as IProductRecipe)?.Product;
-                return product;
-            }
+                {
+                    var product = (activity.Process.Recipe as IProductRecipe)?.Product;
+                    return product;
+                }
             case ProductInstance instance:
                 return instance.Type;
         }
@@ -168,6 +182,6 @@ public class ProductResolver : BindingResolverBase
     /// <inheritdoc />
     protected override bool Update(object source, object value)
     {
-        throw new InvalidOperationException("Products cannot be updated!");
+        throw new InvalidOperationException("Products cannot be updated.");
     }
 }

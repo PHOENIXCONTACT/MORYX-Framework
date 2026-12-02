@@ -50,20 +50,34 @@ public class DefaultSerialization : ICustomSerialization
         else if (memberType.IsEnum)
         {
             foreach (Enum enumValue in Enum.GetValues(memberType))
+            {
                 prototypes.Add(new EntryPrototype(enumValue.ToString("G"), enumValue));
+            }
         }
         else
         {
             // check if this member is abstract
-            if (memberType.IsAbstract) return prototypes.ToArray();
+            if (memberType.IsAbstract)
+            {
+                return prototypes.ToArray();
+            }
 
             var prototype = Activator.CreateInstance(memberType);
             if (memberType.IsClass)
+            {
                 ValueProviderExecutor.Execute(prototype, new ValueProviderExecutorSettings().AddDefaultValueProvider());
+            }
+
             prototypes.Add(new EntryPrototype(memberType.Name, prototype));
         }
 
         return prototypes.ToArray();
+    }
+
+    /// <see cref="ICustomSerialization"/>
+    public virtual EntryPossible[] PossibleValues(Type memberType, ICustomAttributeProvider attributeProvider, object instance = null)
+    {
+        return PossibleValues(memberType, attributeProvider);
     }
 
     /// <see cref="ICustomSerialization"/>
@@ -72,17 +86,19 @@ public class DefaultSerialization : ICustomSerialization
         // Element type for collections
         var isCollection = EntryConvert.IsCollection(memberType);
         if (isCollection)
+        {
             memberType = EntryConvert.ElementType(memberType);
+        }
 
         // Enum names, member name for collections, allowed values or null
         if (memberType.IsEnum)
         {
-            return EntryPossible.FromStrings(GetPossibleEnumNames(memberType, attributeProvider));
+            return GetPossibleEnumValues(memberType, attributeProvider);
         }
 
         if (isCollection)
         {
-            return EntryPossible.FromStrings([memberType.Name]);
+            return [memberType.ToEntryPossible(memberType.Name)];
         }
 
         var allowedValuesAttribute = attributeProvider.GetCustomAttribute<AllowedValuesAttribute>();
@@ -110,7 +126,9 @@ public class DefaultSerialization : ICustomSerialization
 
         var validationAttributes = attributeProvider.GetCustomAttributes<ValidationAttribute>();
         if (validationAttributes.Length == 0)
+        {
             return validation;
+        }
 
         // Iterate over attributes reading all validation rules
         foreach (var attribute in validationAttributes)
@@ -167,12 +185,12 @@ public class DefaultSerialization : ICustomSerialization
     {
         // Return pairs where available
         return from entry in encoded
-            let property = sourceType.GetProperty(entry.Identifier)
-            select new MappedProperty
-            {
-                Entry = entry,
-                Property = property
-            };
+               let property = sourceType.GetProperty(entry.Identifier)
+               select new MappedProperty
+               {
+                   Entry = entry,
+                   Property = property
+               };
     }
 
     /// <see cref="ICustomSerialization"/>
@@ -180,16 +198,22 @@ public class DefaultSerialization : ICustomSerialization
     {
         // No default is better than the current value
         if (currentValue != null)
+        {
             return currentValue;
+        }
 
         // Try to read default from attribute
         var defaultAtt = property.GetCustomAttribute<DefaultValueAttribute>();
         if (defaultAtt != null)
+        {
             return defaultAtt.Value;
+        }
 
         // For arrays create empty element array
         if (property.PropertyType.IsArray)
+        {
             return Array.CreateInstance(property.PropertyType.GetElementType(), 0);
+        }
 
         // In all other cases use the activator
         return Activator.CreateInstance(property.PropertyType);
@@ -220,7 +244,9 @@ public class DefaultSerialization : ICustomSerialization
                 if (currentStream != null && !createNewMemoryStream)
                 {
                     if (currentStream.CanSeek)
+                    {
                         currentStream.Seek(0, SeekOrigin.Begin);
+                    }
 
                     targetStream = currentStream;
                     targetStream.Write(contentBytes, 0, contentBytes.Length);
@@ -235,6 +261,8 @@ public class DefaultSerialization : ICustomSerialization
 
                 return targetStream;
 
+            case EntryValueType.Struct:
+                return currentValue ?? Activator.CreateInstance(memberType);
             case EntryValueType.Class:
                 return currentValue ?? Activator.CreateInstance(memberType);
             case EntryValueType.Collection:
@@ -242,7 +270,9 @@ public class DefaultSerialization : ICustomSerialization
             default:
                 var value = mappedEntry.Value.Current;
                 if (value is null)
+                {
                     return null;
+                }
 
                 try
                 {
@@ -251,7 +281,10 @@ public class DefaultSerialization : ICustomSerialization
                 catch (Exception e)
                 {
                     if (e is FormatException or OverflowException)
-                        throw new ArgumentException($"Invalid value {mappedEntry.Value.Current} for entry {mappedEntry.DisplayName ?? mappedEntry.Identifier}", e);
+                    {
+                        throw new ArgumentException($"Invalid value {mappedEntry.Value.Current} for entry {mappedEntry.DisplayName ?? mappedEntry.Identifier}.", e);
+                    }
+
                     throw;
                 }
         }
@@ -272,11 +305,15 @@ public class DefaultSerialization : ICustomSerialization
         var unitType = EntryUnitType.None;
 
         if (HasFlagsAttribute(property))
+        {
             unitType = EntryUnitType.Flags;
+        }
 
         var passwordAttr = property.GetCustomAttribute<PasswordAttribute>();
         if (passwordAttr != null)
+        {
             unitType = EntryUnitType.Password;
+        }
 
         var fileAttr = property.GetCustomAttribute<FileSystemPathAttribute>();
         if (fileAttr != null)
@@ -309,6 +346,18 @@ public class DefaultSerialization : ICustomSerialization
         return Activator.CreateInstance(elementType);
     }
 
+    /// <inheritdoc/>
+    public virtual EntryEncoderBase GetEncoder(Type memberType, ICustomAttributeProvider attributeProvider)
+    {
+        return EntryConvert.ResolveEncoder(memberType, attributeProvider);
+    }
+
+    /// <inheritdoc/>
+    public virtual EntryEncoderBase GetItemEncoder(Type memberType, ICustomAttributeProvider attributeProvider)
+    {
+        return EntryConvert.ResolveItemEncoder(memberType, attributeProvider);
+    }
+
     /// <summary>
     /// Build collection object from entry
     /// </summary>
@@ -328,7 +377,9 @@ public class DefaultSerialization : ICustomSerialization
         {
             // Use dictionary when interface where used
             if (collectionType.IsInterface)
+            {
                 collectionType = typeof(Dictionary<,>).MakeGenericType(collectionType.GenericTypeArguments);
+            }
             // Reuse current object if available
             return currentValue ?? Activator.CreateInstance(collectionType);
         }
@@ -338,7 +389,9 @@ public class DefaultSerialization : ICustomSerialization
         {
             // Use lists when interfaces where used
             if (collectionType.IsInterface)
+            {
                 collectionType = typeof(List<>).MakeGenericType(collectionType.GenericTypeArguments);
+            }
             // Reuse current object if available
             return currentValue ?? Activator.CreateInstance(collectionType);
         }
@@ -360,28 +413,38 @@ public class DefaultSerialization : ICustomSerialization
     }
 
     /// <summary>
-    /// Returns the possible enum names.
+    /// Returns the possible enum values with display names and descriptions.
     /// Depending on the <see cref="AllowedValuesAttribute"/> and <see cref="DeniedValuesAttribute"/>
     /// </summary>
-    private static string[] GetPossibleEnumNames(Type memberType, ICustomAttributeProvider attributeProvider)
+    private static EntryPossible[] GetPossibleEnumValues(Type memberType, ICustomAttributeProvider attributeProvider)
     {
         var enumNames = Enum.GetNames(memberType);
         var allowedValuesAttribute = attributeProvider.GetCustomAttribute<AllowedValuesAttribute>();
         if (allowedValuesAttribute != null)
         {
-            var allowedEnumNames = allowedValuesAttribute.Values.Where(v => v != null && enumNames.Contains(v.ToString()))
-                .Select(v => v.ToString());
-            return allowedEnumNames.Distinct().ToArray();
+            enumNames = allowedValuesAttribute.Values.Where(v => v != null && enumNames.Contains(v.ToString()))
+                .Select(v => v.ToString()).Distinct().ToArray();
         }
-
-        var deniedValuesAttribute = attributeProvider.GetCustomAttribute<DeniedValuesAttribute>();
-        if (deniedValuesAttribute != null)
+        else
         {
-            var deniedEnumNames = deniedValuesAttribute.Values.Where(v => v != null)
-                .Select(v => v.ToString());
-            return enumNames.Except(deniedEnumNames).ToArray();
+            var deniedValuesAttribute = attributeProvider.GetCustomAttribute<DeniedValuesAttribute>();
+            if (deniedValuesAttribute != null)
+            {
+                var deniedEnumNames = deniedValuesAttribute.Values.Where(v => v != null)
+                    .Select(v => v.ToString());
+                enumNames = enumNames.Except(deniedEnumNames).ToArray();
+            }
         }
 
-        return enumNames;
+        return enumNames.Select(name =>
+        {
+            var field = memberType.GetField(name);
+            return new EntryPossible
+            {
+                Key = name,
+                DisplayName = field?.GetDisplayName() ?? name,
+                Description = field?.GetDescription()
+            };
+        }).ToArray();
     }
 }

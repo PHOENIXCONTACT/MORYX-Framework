@@ -3,6 +3,7 @@
 
 using System.Reflection;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Moryx.Configuration;
 using Moryx.Modules;
@@ -30,10 +31,12 @@ public class ModulesController : ControllerBase
     }
 
     [HttpGet("dependencies")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     public ActionResult<DependencyEvaluation> GetDependencyEvaluation()
         => new DependencyEvaluation(_moduleManager.DependencyTree);
 
     [HttpGet]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     [Authorize(Policy = RuntimePermissions.ModulesCanView)]
     public ActionResult<IEnumerable<ServerModuleModel>> GetAll()
     {
@@ -67,101 +70,142 @@ public class ModulesController : ControllerBase
     }
 
     [HttpGet("{moduleName}/healthstate")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [Authorize(Policy = RuntimePermissions.ModulesCanView)]
     public ActionResult<ServerModuleState> HealthState([FromRoute] string moduleName)
     {
         var module = _moduleManager.AllModules.FirstOrDefault(m => m.Name == moduleName);
         if (module != null)
+        {
             return module.State;
+        }
 
         return NotFound($"Module with name \"{moduleName}\" could not be found");
     }
 
     [HttpGet("{moduleName}/notifications")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [Authorize(Policy = RuntimePermissions.ModulesCanView)]
     public ActionResult<IEnumerable<ModuleNotificationModel>> Notifications([FromRoute] string moduleName)
     {
         var module = _moduleManager.AllModules.FirstOrDefault(m => m.Name == moduleName);
         if (module != null)
+        {
             return Ok(module.Notifications.Select(n => new ModuleNotificationModel(n)));
+        }
 
         return NotFound($"Module with name \"{moduleName}\" could not be found");
     }
 
     [HttpPost("{moduleName}/start")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [Authorize(Policy = RuntimePermissions.ModulesCanControl)]
     public ActionResult Start([FromRoute] string moduleName)
     {
         var module = GetModuleFromManager(moduleName);
         if (module == null)
+        {
             return NotFound($"Module with name \"{moduleName}\" could not be found");
+        }
 
-        _moduleManager.StartModuleAsync(module);
+        Task.Run(() => _moduleManager.StartModuleAsync(module));
         return Ok();
     }
 
     [HttpPost("{moduleName}/stop")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [Authorize(Policy = RuntimePermissions.ModulesCanControl)]
     public ActionResult Stop([FromRoute] string moduleName)
     {
         var module = GetModuleFromManager(moduleName);
         if (module == null)
+        {
             return NotFound($"Module with name \"{moduleName}\" could not be found");
+        }
 
-        _moduleManager.StopModuleAsync(module);
+        Task.Run(() => _moduleManager.StopModuleAsync(module));
         return Ok();
     }
 
     [HttpPost("{moduleName}/reincarnate")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [Authorize(Policy = RuntimePermissions.ModulesCanControl)]
     public ActionResult Reincarnate([FromRoute] string moduleName)
     {
         var module = GetModuleFromManager(moduleName);
         if (module == null)
+        {
             return NotFound($"Module with name \"{moduleName}\" could not be found");
+        }
 
         Task.Run(() => _moduleManager.ReincarnateModuleAsync(module));
         return Ok();
     }
 
     [HttpPost("{moduleName}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [Authorize(Policy = RuntimePermissions.ModulesCanConfigure)]
     public ActionResult Update([FromRoute] string moduleName, [FromBody] ServerModuleModel module)
     {
-        ArgumentNullException.ThrowIfNull(module);
+        if (module == null)
+        {
+            return BadRequest("Module is required");
+        }
 
         var serverModule = GetModuleFromManager(moduleName);
         if (serverModule == null)
+        {
             return NotFound($"Server module with name \"{moduleName}\" could not be found");
+        }
 
         var startBehaviour = _moduleManager.BehaviourAccess<ModuleStartBehaviour>(serverModule);
         if (startBehaviour.Behaviour != module.StartBehaviour)
+        {
             startBehaviour.Behaviour = module.StartBehaviour;
+        }
 
         var failureBehaviour = _moduleManager.BehaviourAccess<FailureBehaviour>(serverModule);
         if (failureBehaviour.Behaviour != module.FailureBehaviour)
+        {
             failureBehaviour.Behaviour = module.FailureBehaviour;
+        }
 
         return Ok();
     }
 
     [HttpPost("{moduleName}/confirm")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [Authorize(Policy = RuntimePermissions.ModulesCanConfirmNotifications)]
     public ActionResult ConfirmWarning([FromRoute] string moduleName)
     {
         var module = GetModuleFromManager(moduleName);
         if (module == null)
+        {
             return NotFound($"Module with name \"{moduleName}\" could not be found");
+        }
 
         var notifications = module.Notifications.ToArray();
         foreach (var notification in notifications)
+        {
             module.AcknowledgeNotification(notification);
+        }
 
         _moduleManager.InitializeModuleAsync(module);
         return Ok();
     }
 
     [HttpGet("{moduleName}/config")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     [Authorize(Policy = RuntimePermissions.ModulesCanViewConfiguration)]
     public ActionResult<Config> GetConfig([FromRoute] string moduleName)
     {
@@ -169,7 +213,9 @@ public class ModulesController : ControllerBase
         {
             var module = GetModuleFromManager(moduleName);
             if (module == null)
+            {
                 return NotFound($"Module with name \"{moduleName}\" could not be found");
+            }
 
             var serialization = CreateSerialization(module);
 
@@ -182,22 +228,30 @@ public class ModulesController : ControllerBase
         }
         catch (Exception ex)
         {
-            throw new Exception(ex.Message);
+            return StatusCode(StatusCodes.Status500InternalServerError, ex.Message);
         }
     }
 
     [HttpPost("{moduleName}/config")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     [Authorize(Policy = RuntimePermissions.ModulesCanConfigure)]
     public ActionResult SetConfig([FromRoute] string moduleName, [FromBody] SaveConfigRequest request)
     {
         if (request.Config == null)
-            throw new ArgumentNullException(nameof(request.Config));
+        {
+            return BadRequest("Config is required");
+        }
 
         try
         {
             var module = GetModuleFromManager(moduleName);
             if (module == null)
+            {
                 return NotFound($"Module with name \"{moduleName}\" could not be found");
+            }
 
             var serialization = CreateSerialization(module);
             var config = GetConfig(module, true);
@@ -205,40 +259,58 @@ public class ModulesController : ControllerBase
             _configManager.SaveConfiguration(config, request.UpdateMode == ConfigUpdateMode.UpdateLiveAndSave);
 
             if (request.UpdateMode == ConfigUpdateMode.SaveAndReincarnate)
+            {
                 // This has to be done parallel so we can also reincarnate the Maintenance itself
                 Task.Run(() => _moduleManager.ReincarnateModuleAsync(module));
+            }
+
             return Ok();
         }
         catch (Exception ex)
         {
-            throw new Exception(ex.Message);
+            return StatusCode(StatusCodes.Status500InternalServerError, ex.Message);
         }
     }
 
     [HttpGet("{moduleName}/console")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [Authorize(Policy = RuntimePermissions.ModulesCanViewMethods)]
     public ActionResult<IEnumerable<MethodEntry>> GetMethods([FromRoute] string moduleName)
     {
         var methods = Enumerable.Empty<MethodEntry>();
         var serverModule = GetModuleFromManager(moduleName);
         if (serverModule == null)
+        {
             return NotFound($"Server module with name \"{moduleName}\" could not be found");
+        }
 
         if (serverModule?.Console != null)
+        {
             methods = EntryConvert.EncodeMethods(serverModule.Console, CreateEditorSerializeSerialization(serverModule));
+        }
 
         return Ok(methods);
     }
 
     [HttpPost("{moduleName}/console")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     [Authorize(Policy = RuntimePermissions.ModulesCanInvoke)]
     public async Task<ActionResult<Entry>> InvokeMethod([FromRoute] string moduleName, [FromBody] MethodEntry method)
     {
-        ArgumentNullException.ThrowIfNull(method);
+        if (method == null)
+        {
+            return BadRequest("Method is required");
+        }
 
         var serverModule = GetModuleFromManager(moduleName);
         if (serverModule == null)
+        {
             return NotFound($"Server module with name \"{moduleName}\" could not be found");
+        }
 
         try
         {
@@ -257,7 +329,7 @@ public class ModulesController : ControllerBase
         }
         catch (Exception e)
         {
-            throw new Exception($"Error while invoking function: {method.DisplayName}", e);
+            return StatusCode(StatusCodes.Status500InternalServerError, $"Error while invoking function: {method.DisplayName}.");
         }
     }
 

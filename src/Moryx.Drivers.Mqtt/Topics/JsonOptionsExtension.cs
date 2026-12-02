@@ -11,7 +11,8 @@ namespace Moryx.Drivers.Mqtt.Topics;
 /// </summary>
 public static class JsonOptionsExtension
 {
-    extension(JsonIgnoreCondition ignoreCondition) {
+    extension(JsonIgnoreCondition ignoreCondition)
+    {
         /// <summary>
         /// Converts to specific JsonIgnoreCondition for System.Text.Json
         /// </summary>
@@ -33,7 +34,7 @@ public static class JsonOptionsExtension
         {
             JsonEncoderOption.Default => JavaScriptEncoder.Default,
             JsonEncoderOption.UnsafeRelaxedJsonEscaping => JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-            _ => throw new NotImplementedException($"EncoderOption {encoderOption} is not defined"),
+            _ => throw new NotImplementedException($"EncoderOption {encoderOption} is not defined."),
         };
     }
 

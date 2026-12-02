@@ -3,7 +3,6 @@
 
 using Moryx.AbstractionLayer.Activities;
 using Moryx.AbstractionLayer.Processes;
-using Moryx.AbstractionLayer.Recipes;
 
 namespace Moryx.ControlSystem.Processes;
 
@@ -27,7 +26,7 @@ public abstract class ProcessReplacement : Process
     public override long Id
     {
         get => _processId;
-        set => throw new NotSupportedException("Changing replacement id is not supported!");
+        set => throw new NotSupportedException("Changing replacement id is not supported.");
     }
 
     /// <inheritdoc />

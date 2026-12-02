@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Reflection;
 using Moryx.AbstractionLayer.Resources;
 using Moryx.Container;
+using Moryx.Tools;
 
 namespace Moryx.Resources.Management;
 
@@ -92,7 +93,9 @@ internal class ResourceGraph : IManagedResourceGraph
         // Return a single resource
         var match = GetResources(predicate).SingleOrDefault();
         if (match == null)
+        {
             throw new ResourceNotFoundException();
+        }
 
         return match;
     }
@@ -107,9 +110,9 @@ internal class ResourceGraph : IManagedResourceGraph
         IEnumerable<TResource> matches;
         _graphLock.EnterReadLock();
         matches = from resource in _graph.Values
-            let target = resource as TResource
-            where target != null && predicate(target)
-            select target;
+                  let target = resource as TResource
+                  where target != null && predicate(target)
+                  select target;
         _graphLock.ExitReadLock();
 
         return matches;
@@ -123,8 +126,7 @@ internal class ResourceGraph : IManagedResourceGraph
 
         // Initially set name to value of DisplayNameAttribute if available
         var typeObj = instance.GetType();
-        var displayNameAttr = typeObj.GetCustomAttribute<DisplayNameAttribute>();
-        instance.Name = displayNameAttr?.DisplayName ?? typeObj.Name;
+        instance.Name = typeObj.GetDisplayName() ?? typeObj.Name;
 
         return instance;
     }

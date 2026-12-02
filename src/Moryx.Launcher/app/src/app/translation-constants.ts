@@ -4,12 +4,7 @@
 */
 
 export class TranslationConstants {
-  public static readonly LANGUAGES = {
-    EN: 'en',
-    DE: 'de',
-    IT: 'it',
-    ZH: 'zh',
-  };
+  public static readonly LANGUAGES = ['en', 'de', 'it', 'zh', 'pl'];
 
   public static readonly MORE = {
     VIEWS: 'MORE.VIEWS',
@@ -44,7 +39,6 @@ export class TranslationConstants {
   public static readonly NAVIGATION = {
     ALL: 'NAVIGATION.ALL',
     MORE: 'NAVIGATION.MORE',
-    NO_ITEMS: 'NAVIGATION.NO_ITEMS',
   }
 
   public static readonly AUTH = {
@@ -79,4 +73,3 @@ export class TranslationConstants {
     FULLSCREEN_MODE: 'SHORTCUTS.FULLSCREEN_MODE',
   }
 }
-

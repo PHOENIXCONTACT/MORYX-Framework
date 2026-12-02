@@ -1,7 +1,6 @@
 // Copyright (c) 2026 Phoenix Contact GmbH & Co. KG
 // Licensed under the Apache License, Version 2.0
 
-using System;
 using Moryx.StateMachines;
 using NUnit.Framework;
 
@@ -15,13 +14,10 @@ public class StateMachineTests
     {
         //Arrange
         var context = CreateContext();
+        // Act
 
         // Assert
-        Assert.DoesNotThrow(delegate
-        {
-            // Act
-            context.State.Initial();
-        });
+        Assert.DoesNotThrow(context.State.Initial);
     }
 
     [Test(Description = "Test transition from A to B state. This state is only possible in AState")]
@@ -89,25 +85,17 @@ public class StateMachineTests
     [Test(Description = "Create a StateMachine with a specific initial state key.")]
     public void CreateWithSpecificInitialState()
     {
-        // Assert
+        // Arrange
         var context = new MyContext();
-        StateMachine.ForContext(context).With<MyStateBase>();
-        context.State.AtoB();
+        var bkey = MyStateBase.StateB;
 
         // Act
-        var reloadedContext = new MyContext();
-        var bkey = context.State.Key;
-        StateMachine.ForContext(reloadedContext).With<MyStateBase>(bkey);
+        StateMachine.ForContext(context).With<MyStateBase>(bkey);
 
         // Assert
-        Assert.Throws<InvalidOperationException>(() => reloadedContext.State.Initial());
-
-        // Act
-        context.State.BtoC();
-
-        // Assert
-        Assert.That(context.BtoCTriggered);
-        Assert.That(context.CtoATriggered, Is.False);
+        using var _ = Assert.EnterMultipleScope();
+        Assert.That(context.State.Key == bkey);
+        Assert.Throws<InvalidOperationException>(context.State.Initial);
     }
 
     [Test(Description = "Create a StateMachine with an unknown initial state key.")]
@@ -135,7 +123,7 @@ public class StateMachineTests
         StateMachine.Force(context.State, MyStateBase.StateA);
 
         // Assert
-        Assert.DoesNotThrow(() => context.State.AtoB());
+        Assert.DoesNotThrow(context.State.AtoB);
     }
 
     [Test(Description = "Brings the StateMachine to B and force to A with exiting the current state.")]

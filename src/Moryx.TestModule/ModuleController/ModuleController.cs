@@ -28,8 +28,6 @@ public class ModuleController : ServerModuleBase<ModuleConfig>, IFacadeContainer
         : base(containerFactory, configManager, loggerFactory)
     {
         ContextManager = contextManager;
-
-        var config = options.Value;
     }
 
     #region State transition
@@ -49,6 +47,10 @@ public class ModuleController : ServerModuleBase<ModuleConfig>, IFacadeContainer
         var plugin = Container.Resolve<ITestPlugin>("TestPlugin");
         plugin.Start();
 
+        // Verify ServiceProvider bridge resolves IHostEnvironment
+        var bridgePlugin = Container.Resolve<IServiceProviderBridgePlugin>();
+        bridgePlugin.GetEnvironmentName();
+
         // Activate facades
         ActivateFacade(_testModule);
     }
@@ -60,6 +62,9 @@ public class ModuleController : ServerModuleBase<ModuleConfig>, IFacadeContainer
 
         // Deactivate facades
         DeactivateFacade(_testModule);
+
+        var plugin = Container.Resolve<ITestPlugin>("TestPlugin");
+        plugin.Stop();
     }
     #endregion
 

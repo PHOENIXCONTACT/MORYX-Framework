@@ -39,12 +39,19 @@ public class VisualInstructor : Resource, IVisualInstructor, IVisualInstructionS
     [EntrySerialize, ReadOnly(true)]
     [Display(Name = nameof(Strings.VisualInstructor_CurrentInstructions),
         Description = nameof(Strings.VisualInstructor_CurrentInstructions_Description), ResourceType = typeof(Strings))]
-    public string CurrentInstructions
+    public string CurrentInstructions => string.Join(", ", CurrentInstructionIds);
+
+    /// <summary>
+    /// Internal collection of current instruction ids for ui
+    /// </summary>
+    internal long[] CurrentInstructionIds
     {
         get
         {
             lock (_instructionDict)
-                return string.Join(", ", _instructionDict.Keys);
+            {
+                return _instructionDict.Keys.ToArray();
+            }
         }
     }
 
@@ -61,7 +68,9 @@ public class VisualInstructor : Resource, IVisualInstructor, IVisualInstructionS
         get
         {
             lock (_instructionDict)
+            {
                 return _instructionDict.Values.Select(p => p?.Model).ToList();
+            }
         }
     }
 
@@ -75,11 +84,15 @@ public class VisualInstructor : Resource, IVisualInstructor, IVisualInstructionS
         lock (_instructionDict)
         {
             if (!_instructionDict.TryGetValue(response.Id, out pair))
+            {
                 return;
+            }
         }
 
         if (pair.Model.Results.Count == 0)
+        {
             return;
+        }
 
         // Invoke callback
         pair.Callback(response);
@@ -109,7 +122,9 @@ public class VisualInstructor : Resource, IVisualInstructor, IVisualInstructionS
         };
 
         lock (_instructionDict)
+        {
             _instructionDict.Add(activeInstruction.Id, instructionPair);
+        }
 
         Added?.Invoke(this, activeInstruction);
 
@@ -130,11 +145,13 @@ public class VisualInstructor : Resource, IVisualInstructor, IVisualInstructionS
         activeInstruction.Id = instructionId;
 
         lock (_instructionDict)
+        {
             _instructionDict.Add(instructionId, new InstructionResultPair()
             {
                 Model = activeInstruction,
                 Callback = callback
             });
+        }
 
         Added?.Invoke(this, activeInstruction);
 
@@ -144,7 +161,7 @@ public class VisualInstructor : Resource, IVisualInstructor, IVisualInstructionS
     /// <inheritdoc />
     [EntrySerialize]
     [Display(Name = nameof(Strings.VisualInstructor_Clear), Description = nameof(Strings.VisualInstructor_Clear_Description), ResourceType = typeof(Strings))]
-    public void Clear([Description("Id of the instruction")] long instructionId)
+    public void Clear([Description("Id of the instruction"), PossibleInstructions] long instructionId)
     {
         Logger.Log(LogLevel.Debug, "Clearing instruction with id {0} on {1}", instructionId, Name);
 
@@ -158,7 +175,9 @@ public class VisualInstructor : Resource, IVisualInstructor, IVisualInstructionS
         lock (_instructionDict)
         {
             if (!_instructionDict.Remove(instructionId))
+            {
                 return;
+            }
         }
 
         Cleared?.Invoke(this, instruction);

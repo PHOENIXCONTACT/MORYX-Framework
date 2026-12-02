@@ -69,7 +69,7 @@ internal static class Converter
         }
         else
         {
-            throw new ArgumentException("Unsupported job type", nameof(job));
+            throw new ArgumentException("Unsupported job type.", nameof(job));
         }
 
         return model;
@@ -85,10 +85,14 @@ internal static class Converter
     private static StepState GetStepState(Tracing tracing)
     {
         if (tracing.Completed is not null)
+        {
             return StepState.Completed;
+        }
 
         if (tracing.Started is not null)
+        {
             return StepState.Running;
+        }
 
         return StepState.Initial;
     }

@@ -19,9 +19,9 @@ import { MatMenuModule, MatMenuTrigger } from "@angular/material/menu";
 import { MatDrawer, MatSidenavModule } from "@angular/material/sidenav";
 import { MatSnackBar } from "@angular/material/snack-bar";
 import { ProductTree } from "./components/product-tree/product-tree";
+import { Location } from "@angular/common";
 import { Router, RouterOutlet } from "@angular/router";
 import {
-  LanguageService,
   SearchBarService,
   SearchRequest,
   SearchSuggestion,
@@ -39,10 +39,11 @@ import { DialogCreateRevision } from "./dialogs/dialog-create-revision/dialog-cr
 import { DialogDuplicateProduct } from "./dialogs/dialog-duplicate-product/dialog-duplicate-product";
 import { DialogRemoveProduct } from "./dialogs/dialog-remove-product/dialog-remove-product";
 import { DialogShowRevisions } from "./dialogs/dialog-show-revisions/dialog-show-revisions";
-import { TranslationConstants } from "./extensions/translation-constants.extensions";
+import { TranslationConstants } from "./translation-constants";
 import { DuplicateProductInfos } from "./models/DuplicateProductInfos";
 import { CacheProductsService } from "./services/cache-products.service";
 import { EditProductsService } from "./services/edit-products.service";
+import { ProductNavigationService } from "./services/product-navigation.service";
 import {
   ProductStorageDetails,
   SessionService,
@@ -82,17 +83,19 @@ import { MatInputModule } from "@angular/material/input";
 })
 export class App implements OnInit, OnDestroy {
   private router = inject(Router);
+  private location = inject(Location);
   private dialog = inject(MatDialog);
   private searchbar = inject(SearchBarService);
   private cacheService = inject(CacheProductsService);
   private editService = inject(EditProductsService);
   private snackBar = inject(MatSnackBar);
   private sessionService = inject(SessionService);
-  private languageService = inject(LanguageService);
   private translateService = inject(TranslateService);
+  private navigationService = inject(ProductNavigationService);
 
   protected isEditMode = this.editService.editing;
   protected selected = this.editService.currentProduct;
+  protected selectedId = this.navigationService.activeId;
   protected products = signal<ProductModel[]>([]);
   protected productDefinitions = signal<ProductDefinitionModel[]>([]);
   protected hierarchic = signal(false);
@@ -108,15 +111,6 @@ export class App implements OnInit, OnDestroy {
     environment.assets + "assets/products_toolbar.jpg";
 
   constructor() {
-    this.translateService.addLangs([
-      TranslationConstants.LANGUAGES.EN,
-      TranslationConstants.LANGUAGES.DE,
-      TranslationConstants.LANGUAGES.IT,
-      TranslationConstants.LANGUAGES.ZH,
-    ]);
-    this.translateService.setFallbackLang("en");
-    this.translateService.use(this.languageService.getFallbackLang());
-
     effect(() => {
       const products = this.cacheService.productsShownInTheTree() ?? [];
       untracked(() => {
@@ -164,17 +158,14 @@ export class App implements OnInit, OnDestroy {
 
     const searchTerm = result.term;
     let products = this.products().filter((p) =>
-      this.editService.createProductNameWithIdentity(p).includes(searchTerm)
+      this.editService.createProductNameWithIdentity(p).toLowerCase().includes(searchTerm.toLowerCase())
     );
     if (!products.length) {
       products = [];
     }
     if (result.submitted) {
       this.searchbar.clearSuggestions();
-      if (products.length > 1) {
-        this.router.navigate(["search"], {queryParams: {q: searchTerm}});
-      }
-      else if (products.length === 1) {
+      if (products.length === 1) {
         this.router.navigate(['/details', products[0].id ?? 0]);
       }
       this.searchbar.subscribe({
@@ -185,15 +176,15 @@ export class App implements OnInit, OnDestroy {
     } else {
       const searchSuggestions = [] as SearchSuggestion[];
       for (const product of products) {
-        //TODO: change this in MORYX 12
-        const url = "Products/details/" + product.id; // <= BAD, hard coding a parent url 'Products' is no reliable.
         if (!product.id) {
           continue;
         }
 
         searchSuggestions.push({
           text: this.editService.createProductNameWithIdentity(product),
-          url: url
+          url: this.location.prepareExternalUrl(this.router.serializeUrl(
+            this.router.createUrlTree(['details', product.id])
+          ))
         });
       }
 
@@ -330,12 +321,15 @@ export class App implements OnInit, OnDestroy {
     if (this.isEditMode()) {
       await this.editService.onCancel();
     }
+    this.navigationService.setActiveId(undefined);
     this.editService.resetProduct();
     await this.router.navigate([``]);
   }
 
+  protected isLoading = this.navigationService.loading;
+
   protected onSelect(id: number) {
-    if (this.isEditMode()) {
+    if (this.isEditMode() || this.isLoading()) {
       return;
     }
 
@@ -343,7 +337,7 @@ export class App implements OnInit, OnDestroy {
       return;
     }
 
-    if (id === this.selected()?.id) {
+    if (id === this.selectedId()) {
       return;
     }
 

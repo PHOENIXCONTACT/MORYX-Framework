@@ -43,7 +43,10 @@
       "STAGING_INDICATOR": "Bereitstellungskennzeichen"
     },
     "FILTERS": {
-      "HIDE_COMPLETED": "Abgeschlossene ausblenden"
+      "HIDE_COMPLETED": "Abgeschlossene ausblenden",
+      "FILTER_TERM": "Filterbegriff",
+      "FILTER_TERM_DESCRIPTION": "Filtert nach Auftrag, Vorgang, Produkt oder Status",
+      "RESET": "Zurücksetzen"
     },
     "EMPTY_LOG": "Dieses Protokoll ist leer",
     "FAILED_LOADING": "Die Verbindung zum Server ist leider fehlgeschlagen. Bitte überprüfe deine Netzwerkverbindung oder versuch es später nochmal.",
@@ -59,7 +62,11 @@
     "WORKPLAN": "Arbeitsplan",
     "CLASSIFICATION": "Klassifikation",
     "PROPERTIES": "Eigenschaften",
-    "VERSION": "Version"
+    "VERSION": "Version",
+    "GO_BACK": "Zurück gehen",
+    "EDIT": "Editieren",
+    "SAVE": "Speichern",
+    "CANCEL": "Abbrechen"
   },
   "DOCUMENTS": {
     "DOCUMENTS_OF": "Dokumente von",
@@ -76,7 +83,6 @@
     "UNDERDELIVERY": "Unterlieferung",
     "REPORTED": "Gemeldet",
     "SUCCESS": "Gutmenge",
-    "ESTIMATED": "Zielmenge",
     "SCRAP": "Ausschuss",
     "COMMENT": "Kommentar",
     "CONFIRMATION": "Rückmeldeart",
@@ -128,9 +134,6 @@
     "ORDER": "Auftrag",
     "PRODUCT": "Produkt"
   },
-  "DISMISS": "OKAY",
   "CANCEL": "ABBRECHEN",
-  "CONFIRM": "BESTÄTIGEN",
-  "DEFAULT_MESSAGE": "Auf dem Server ist etwas schief gelaufen.",
-  "SERVER_NOT_REACHABLE": "Der Server ist nicht erreichbar, bitte überprüfe deine Internetverbindung oder Proxy-Einstellungen."
+  "CONFIRM": "BESTÄTIGEN"
 }

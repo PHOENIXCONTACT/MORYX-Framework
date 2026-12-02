@@ -1,5 +1,5 @@
 <nav #navEl>
-  @if (modules().length) {
+  @if (hasMultipleUserModules()) {
     <button class="nav-item" [matMenuTriggerFor]="moduleGridMenu.moduleGridMenu()">
       <div class="icon-wrapper">
         <mat-icon>view_module</mat-icon>
@@ -12,14 +12,12 @@
     <a class="nav-item" [href]="resolveHref(module)" [title]="module.description" [class.active]="module.route === activeRoute()">
       <div class="icon-wrapper">
         <mat-icon>{{ module.icon }}</mat-icon>
-        @if (asWeb(module)?.eventStream; as eventStream) {
+        @if (module.route !== activeRoute() && asWeb(module)?.eventStream; as eventStream) {
           <app-notification-badge [eventStream]="eventStream"></app-notification-badge>
         }
       </div>
       <span class="nav-title">{{ module.title }}</span>
     </a>
-  } @empty {
-    <span class="empty">{{ TranslationConstants.NAVIGATION.NO_ITEMS | translate }}</span>
   }
 
   <button class="nav-item" [matMenuTriggerFor]="moreMenu.appMenu()">

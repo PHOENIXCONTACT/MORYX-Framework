@@ -1,10 +1,6 @@
 // Copyright (c) 2026 Phoenix Contact GmbH & Co. KG
 // Licensed under the Apache License, Version 2.0
 
-using System;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Moryx.Configuration;
@@ -22,14 +18,17 @@ public class ModuleManagerTests
 {
     private Mock<IConfigManager> _mockConfigManager;
     private Mock<IModuleLogger> _mockLogger;
+    private ModuleManagerConfig _moduleManagerConfig;
 
     [SetUp]
     public void Setup()
     {
         _mockConfigManager = new Mock<IConfigManager>();
-        var moduleManagerConfig = new ModuleManagerConfig { ManagedModules = [] };
-        _mockConfigManager.Setup(mock => mock.GetConfiguration(typeof(ModuleManagerConfig), typeof(ModuleManagerConfig).FullName, false)).Returns(moduleManagerConfig);
-        _mockConfigManager.Setup(mock => mock.GetConfiguration(typeof(RuntimeConfigManagerTestConfig2), typeof(RuntimeConfigManagerTestConfig2).FullName, false)).Returns(new RuntimeConfigManagerTestConfig2());
+        _moduleManagerConfig = new ModuleManagerConfig { ManagedModules = [] };
+        _mockConfigManager.Setup(mock => mock.GetConfiguration(typeof(ModuleManagerConfig), typeof(ModuleManagerConfig).FullName, false))
+            .Returns(_moduleManagerConfig);
+        _mockConfigManager.Setup(mock => mock.GetConfiguration(typeof(RuntimeConfigManagerTestConfig2), typeof(RuntimeConfigManagerTestConfig2).FullName, false))
+            .Returns(new RuntimeConfigManagerTestConfig2());
 
         _mockLogger = new Mock<IModuleLogger>();
         _mockLogger.Setup(ml => ml.GetChild(It.IsAny<string>(), It.IsAny<Type>())).Returns(_mockLogger.Object);
@@ -208,13 +207,13 @@ public class ModuleManagerTests
         // Act
         await moduleManager.StartModulesAsync();
 
-        WaitForTimeboxed(() => mockModule2.Invocations.Any(i => i.Method.Name == nameof(IServerModule.StartAsync)));
+        await WaitForConditionAsync(() => mockModule2.Invocations.Any(i => i.Method.Name == nameof(IServerModule.StartAsync)));
 
         // Assert
-        mockModule1.Verify(mock => mock.InitializeAsync(), Times.Exactly(2));
+        mockModule1.Verify(mock => mock.InitializeAsync(), Times.Once);
         mockModule1.Verify(mock => mock.StartAsync());
 
-        mockModule2.Verify(mock => mock.InitializeAsync(), Times.Exactly(2));
+        mockModule2.Verify(mock => mock.InitializeAsync(), Times.Once);
         mockModule2.Verify(mock => mock.StartAsync());
     }
 
@@ -229,7 +228,7 @@ public class ModuleManagerTests
         // Act
         await moduleManager.StartModuleAsync(mockModule.Object);
 
-        WaitForTimeboxed(() => mockModule.Invocations.Any(i => i.Method.Name == nameof(IServerModule.StartAsync)));
+        await WaitForConditionAsync(() => mockModule.Invocations.Any(i => i.Method.Name == nameof(IServerModule.StartAsync)));
 
         // Assert
         mockModule.Verify(mock => mock.InitializeAsync());
@@ -281,7 +280,7 @@ public class ModuleManagerTests
         // Act
         await moduleManager.StartModulesAsync();
 
-        WaitForTimeboxed(() => module.State == ServerModuleState.Running);
+        await WaitForConditionAsync(() => module.State == ServerModuleState.Running);
 
         // Assert
         Assert.That(module.ActivatedCount, Is.EqualTo(1));
@@ -297,23 +296,176 @@ public class ModuleManagerTests
         // Act
         await moduleManager.StartModulesAsync();
 
-        WaitForTimeboxed(() => module.State == ServerModuleState.Running);
+        await WaitForConditionAsync(() => module.State == ServerModuleState.Running);
 
         await moduleManager.StopModulesAsync();
 
-        WaitForTimeboxed(() => module.State == ServerModuleState.Stopped);
+        await WaitForConditionAsync(() => module.State == ServerModuleState.Stopped);
 
         // Assert
         Assert.That(module.ActivatedCount, Is.EqualTo(1));
     }
 
-    private static void WaitForTimeboxed(Func<bool> condition, int maxSeconds = 10)
+    [Test, Description("Setting a module behaviour should update the config and persist it")]
+    public void BehaviourChangeSavesConfig()
     {
-        var i = 0;
-        while (!condition() && (i < maxSeconds))
+        // Arrange
+        const string moduleName = "TestModule";
+        const ModuleStartBehaviour targetBehaviour = ModuleStartBehaviour.Manual;
+
+        var mockModule = new Mock<IServerModule>();
+        mockModule.Setup(m => m.Name).Returns(moduleName);
+        var moduleManager = CreateObjectUnderTest([mockModule.Object]);
+
+        // Act
+        var startBehaviour = moduleManager.BehaviourAccess<ModuleStartBehaviour>(mockModule.Object);
+        startBehaviour.Behaviour = targetBehaviour;
+
+        // Assert
+        var managedModuleConfig = _moduleManagerConfig.ManagedModules.Single(m => m.ModuleName == moduleName);
+        Assert.That(managedModuleConfig.StartBehaviour, Is.EqualTo(targetBehaviour));
+        _mockConfigManager.Verify(cm => cm.SaveConfiguration(_moduleManagerConfig, It.IsAny<string>(), It.IsAny<bool>()), Times.Once);
+    }
+
+    [Test(Description = "Dependent modules that were stopped during a dependency shutdown chain must be restarted when the root dependency is started again.")]
+    public async Task RestartingDependencyRootRestartsDependentModule()
+    {
+        // Arrange
+        var rootModule = new ServerModuleA(new ModuleContainerFactory(), _mockConfigManager.Object, new NullLoggerFactory());
+        var dependentModule = new ServerModuleADependent(new ModuleContainerFactory(), _mockConfigManager.Object, new NullLoggerFactory());
+
+        var moduleManager = CreateObjectUnderTest([rootModule, dependentModule]);
+
+        // Start all modules
+        await moduleManager.StartModulesAsync();
+
+        await WaitForConditionAsync(() => rootModule.State == ServerModuleState.Running
+                                          && dependentModule.State == ServerModuleState.Running);
+
+        Assert.That(rootModule.State, Is.EqualTo(ServerModuleState.Running));
+        Assert.That(dependentModule.State, Is.EqualTo(ServerModuleState.Running));
+
+        var dependentInitializeCalls = dependentModule.InitializeCalls;
+        var dependentStartCalls = dependentModule.StartCalls;
+
+        // Act
+        // Stop root module -> dependent must be stopped as well
+        await moduleManager.StopModuleAsync(rootModule);
+
+        Assert.That(rootModule.State, Is.EqualTo(ServerModuleState.Stopped));
+        Assert.That(dependentModule.State, Is.EqualTo(ServerModuleState.Stopped));
+
+        // Restart root module
+        await moduleManager.StartModuleAsync(rootModule);
+
+        await WaitForConditionAsync(() => rootModule.State == ServerModuleState.Running
+                                          && dependentModule.State == ServerModuleState.Running);
+
+        // Assert
+        Assert.That(rootModule.State, Is.EqualTo(ServerModuleState.Running),
+            "Root module was not restarted.");
+        Assert.That(dependentModule.State, Is.EqualTo(ServerModuleState.Running),
+            "Dependent module was not restarted.");
+        Assert.That(dependentModule.InitializeCalls, Is.EqualTo(dependentInitializeCalls + 1),
+            "Dependent module was not reinitialized.");
+        Assert.That(dependentModule.StartCalls, Is.EqualTo(dependentStartCalls + 1),
+            "Dependent module was not restarted.");
+    }
+
+    [Test(Description = "Reincarnating a module must restart dependent modules that were stopped during the shutdown sequence.")]
+    public async Task ShouldReincarnateDependentModules()
+    {
+        // Arrange
+        var rootModule = new ServerModuleA(new ModuleContainerFactory(), _mockConfigManager.Object, new NullLoggerFactory());
+        var dependentModule = new ServerModuleADependent(new ModuleContainerFactory(), _mockConfigManager.Object, new NullLoggerFactory());
+
+        var moduleManager = CreateObjectUnderTest([rootModule, dependentModule]);
+
+        // Initial startup
+        await moduleManager.StartModulesAsync();
+
+        await WaitForConditionAsync(() => rootModule.State == ServerModuleState.Running
+                                          && dependentModule.State == ServerModuleState.Running);
+
+        Assert.That(rootModule.State, Is.EqualTo(ServerModuleState.Running));
+        Assert.That(dependentModule.State, Is.EqualTo(ServerModuleState.Running));
+
+        var initialInitializeCalls = dependentModule.InitializeCalls;
+        var initialStartCalls = dependentModule.StartCalls;
+
+        // Act
+        await moduleManager.ReincarnateModuleAsync(rootModule);
+
+        // Running again
+        await WaitForConditionAsync(() => rootModule.State == ServerModuleState.Running
+                                          && dependentModule.State == ServerModuleState.Running);
+
+        // Assert
+        Assert.That(rootModule.State, Is.EqualTo(ServerModuleState.Running),
+            "Root module was not restarted.");
+        Assert.That(dependentModule.State, Is.EqualTo(ServerModuleState.Running),
+            "Dependent module was not restarted.");
+        Assert.That(dependentModule.InitializeCalls, Is.EqualTo(initialInitializeCalls + 1),
+            "Dependent module was not reinitialized.");
+        Assert.That(dependentModule.StartCalls, Is.EqualTo(initialStartCalls + 1),
+            "Dependent module was not restarted.");
+    }
+
+    [Test]
+    public async Task ShouldIgnoreUnknownModuleOnStart()
+    {
+        // Arrange
+        var knownModule = new Mock<IServerModule>();
+        var unknownModule = new Mock<IServerModule>();
+        var moduleManager = CreateObjectUnderTest([knownModule.Object]);
+
+        // Act
+        await Assert.DoesNotThrowAsync(async () => await moduleManager.StartModuleAsync(unknownModule.Object));
+
+        // Assert
+        unknownModule.Verify(m => m.InitializeAsync(), Times.Never);
+        unknownModule.Verify(m => m.StartAsync(), Times.Never);
+    }
+
+    [Test]
+    public async Task ShouldIgnoreUnknownModuleOnStop()
+    {
+        // Arrange
+        var knownModule = new Mock<IServerModule>();
+        var unknownModule = new Mock<IServerModule>();
+        var moduleManager = CreateObjectUnderTest([knownModule.Object]);
+
+        // Act
+        await Assert.DoesNotThrowAsync(async () => await moduleManager.StopModuleAsync(unknownModule.Object));
+
+        // Assert
+        unknownModule.Verify(m => m.StopAsync(), Times.Never);
+    }
+
+    [Test]
+    public async Task ShouldIgnoreUnknownModuleOnReincarnate()
+    {
+        // Arrange
+        var knownModule = new Mock<IServerModule>();
+        var unknownModule = new Mock<IServerModule>();
+        var moduleManager = CreateObjectUnderTest([knownModule.Object]);
+
+        // Act
+        await Assert.DoesNotThrowAsync(async () => await moduleManager.ReincarnateModuleAsync(unknownModule.Object));
+
+        // Assert
+        unknownModule.Verify(m => m.InitializeAsync(), Times.Never);
+        unknownModule.Verify(m => m.StartAsync(), Times.Never);
+        unknownModule.Verify(m => m.StopAsync(), Times.Never);
+    }
+
+    private static async Task WaitForConditionAsync(Func<bool> condition)
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        while (!condition())
         {
-            Thread.Sleep(1000);
-            i++;
+            await Task.Delay(10, cts.Token);
         }
     }
 }

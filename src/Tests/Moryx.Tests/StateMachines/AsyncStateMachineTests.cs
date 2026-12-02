@@ -1,8 +1,6 @@
 // Copyright (c) 2026 Phoenix Contact GmbH & Co. KG
 // Licensed under the Apache License, Version 2.0
 
-using System;
-using System.Threading.Tasks;
 using Moryx.StateMachines;
 using Moryx.Tests.AsyncTestMachine;
 using NUnit.Framework;
@@ -19,7 +17,7 @@ public class AsyncStateMachineTests
         var context = await CreateContext();
 
         // Assert
-        Assert.DoesNotThrowAsync(async delegate
+        await Assert.DoesNotThrowAsync(async delegate
         {
             // Act
             await context.State.InitialAsync();
@@ -74,29 +72,20 @@ public class AsyncStateMachineTests
         Assert.That(context.CtoATriggered);
     }
 
-
     [Test(Description = "Create a StateMachine with a specific initial state key.")]
     public async Task CreateWithSpecificInitialState()
     {
-        // Assert
+        // Arrange
         var context = new MyAsyncContext();
-        await StateMachine.ForAsyncContext(context).WithAsync<MyAsyncStateBase>();
-        await context.State.AtoBAsync();
+        var bkey = MyAsyncStateBase.StateB;
 
         // Act
-        var reloadedContext = new MyAsyncContext();
-        var bkey = context.State.Key;
-        await StateMachine.ForAsyncContext(reloadedContext).WithAsync<MyAsyncStateBase>(bkey);
+        await StateMachine.ForAsyncContext(context).WithAsync<MyAsyncStateBase>(bkey);
 
         // Assert
-        Assert.ThrowsAsync<InvalidOperationException>(() => reloadedContext.State.InitialAsync());
-
-        // Act
-        await context.State.BtoCAsync();
-
-        // Assert
-        Assert.That(context.BtoCTriggered);
-        Assert.That(context.CtoATriggered, Is.False);
+        using var _ = Assert.EnterMultipleScope();
+        Assert.That(context.State.Key == bkey);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.State.InitialAsync());
     }
 
     [Test(Description = "Brings the StateMachine to B and force to A without exit the current or enter the forced state.")]
@@ -110,7 +99,7 @@ public class AsyncStateMachineTests
         await StateMachine.ForceAsync(context.State, MyStateBase.StateA);
 
         // Assert
-        Assert.DoesNotThrowAsync(() => context.State.AtoBAsync());
+        await Assert.DoesNotThrowAsync(() => context.State.AtoBAsync());
     }
 
     [Test(Description = "Brings the StateMachine to B and force to A with exiting the current state.")]

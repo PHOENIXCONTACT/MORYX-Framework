@@ -1,7 +1,6 @@
 // Copyright (c) 2026 Phoenix Contact GmbH & Co. KG
 // Licensed under the Apache License, Version 2.0
 
-using System;
 using Moryx.AbstractionLayer.Capabilities;
 using Moryx.AbstractionLayer.Resources;
 
@@ -25,6 +24,8 @@ public interface ISimpleResource : IResource
     event EventHandler<bool> FooEven;
 
     void RaiseEvent();
+
+    void ThrowingMethod();
 
     event EventHandler SomeEvent;
 }
@@ -72,6 +73,8 @@ public class SimpleResource : Resource, ISimpleResource, IDuplicateFoo, INonReso
     {
         Capabilities = capabilities;
     }
+    public void ThrowingMethod() => throw new InvalidOperationException("Resource is broken.");
+
     public void Validate()
     {
     }
