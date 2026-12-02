@@ -399,17 +399,18 @@ public class ResourceModificationController : ControllerBase
     [Authorize(Policy = ResourcePermissions.CanDelete)]
     public async Task OperationStream(CancellationToken cancellationToken)
     {
-        var response = Response; // ein HttpResponse-Objekt, über welches SSE-Stream konfiguriert und an Client geschrieben wird
-        response.Headers["Content-Type"] = "text/event-stream"; // kennzeichnet das HttpResponse-Objekt als SSE-Stream
+        var response = Response;
+        response.Headers["Content-Type"] = "text/event-stream";
+        // create response-object as sse-stream
 
-        // var channel = Channel.CreateUnbounded<SseItem<string>>(); // ein unbegrenzter Channel (Sammelstelle von Nachrichten von EventHandler an SSE-Schleife) wo immer zwei strings gespeichert werden, der erste für den Namen des SSE-Events u. der zweite für die JSON-Daten des Ereignisses
         var channel = Channel.CreateUnbounded<Tuple<string, string>>();
+        // create channel for response-objects
 
         EventHandler<IResource> addedEventHandler = (_, eventArgs) =>
             Broadcast(eventArgs, "Added");
 
         EventHandler<IResource> removedEventHandler = (_, eventArgs) =>
-            Broadcast(eventArgs, "Removed");
+            channel.Writer.TryWrite(new Tuple<string, string>("Removed", eventArgs.Id.ToString()));
 
         EventHandler<IResource> changedEventHandler = (_, eventArgs) =>
             Broadcast(eventArgs, "Changed");
@@ -420,21 +421,25 @@ public class ResourceModificationController : ControllerBase
             {
                 var json = JsonConvert.SerializeObject(ready, _serializerSettings);
                 channel.Writer.TryWrite(new Tuple<string, string>("StateChanged", json));
-                //Broadcast(ready, "StateChanged");
             }
         };
+        // EventHandler gets the resource/bool-value and call the Broadcast()-method/write in the channel
 
         try
         {
             var result = TypedResults.ServerSentEvents(channel.Reader.ReadAllAsync(cancellationToken)); // hier wird auf neue Nachrichten gewartet(->Async.) um diese dann weiterzugeben, mit cancelationToken kann das ganze geschlossen werden sodass nicht mehr gewartet wird
+            // wait for new event
             _resourceManagement.ResourceAdded += addedEventHandler;
             _resourceManagement.ResourceRemoved += removedEventHandler;
             _resourceManagement.ResourceChanged += changedEventHandler;
             if (_resourceManagement is ILifeCycleBoundFacade lf)
             {
+                // check if interface ILifeCycleBoundFacade would implementet and save object in lf
                 lf.StateChanged += stateChangedEventHandler;
             }
+            // register the EventHandler
             await result.ExecuteAsync(HttpContext);
+            // starts sse-stream to given http-conection
         }
         catch (OperationCanceledException)
         {
@@ -449,6 +454,7 @@ public class ResourceModificationController : ControllerBase
             {
                 lf.StateChanged -= stateChangedEventHandler;
             }
+            // cancel the EventHandler
         }
         return;
         void Broadcast(IResource eventArgs, string eventName)
@@ -456,12 +462,9 @@ public class ResourceModificationController : ControllerBase
             var id = eventArgs.Id;
             var converter = new ResourceToModelConverter(_resourceTypeTree, _serialization);
             var resourceModel = _resourceManagement.ReadUnsafe(id, converter.GetDetails);
-            if (resourceModel is null)
-            {
-                return; // notfound(new moryxexceptionresponse { title = string.format(strings.resourcenotfoundexception_byid_message, id) });
-            }
             var json = JsonConvert.SerializeObject(resourceModel, _serializerSettings);
             channel.Writer.TryWrite(new Tuple<string, string>(eventName, json));
         }
+        // takes resource into jason and send it with eventname in channel
     }
 }
