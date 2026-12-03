@@ -1,9 +1,11 @@
 // Copyright (c) 2026 Phoenix Contact GmbH & Co. KG
 // Licensed under the Apache License, Version 2.0
 
+using System;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Net;
+using System.Net.ServerSentEvents;
 using System.Reflection;
 using System.Runtime.Serialization;
 using System.Threading.Channels;
@@ -411,14 +413,18 @@ public class ResourceModificationController : ControllerBase
         response.Headers["Content-Type"] = "text/event-stream";
         // create response-object as sse-stream
 
-        var channel = Channel.CreateUnbounded<Tuple<string, string>>();
+        var channel = Channel.CreateUnbounded<SseItem<string>>();
         // create channel for response-objects
 
         EventHandler<IResource> addedEventHandler = (_, eventArgs) =>
             Broadcast(eventArgs, "Added");
 
         EventHandler<IResource> removedEventHandler = (_, eventArgs) =>
-            channel.Writer.TryWrite(new Tuple<string, string>("Removed", eventArgs.Id.ToString()));
+        {
+            var id = eventArgs.Id;
+            var json = JsonConvert.SerializeObject(id, _serializerSettings);
+            channel.Writer.TryWrite(new SseItem<string>(json, "Removed"));
+        };
 
         EventHandler<IResource> changedEventHandler = (_, eventArgs) =>
             Broadcast(eventArgs, "Changed");
@@ -428,10 +434,10 @@ public class ResourceModificationController : ControllerBase
             if (ready)
             {
                 var json = JsonConvert.SerializeObject(ready, _serializerSettings);
-                channel.Writer.TryWrite(new Tuple<string, string>("StateChanged", json));
+                channel.Writer.TryWrite(new SseItem<string>(json, "StateChanged"));
             }
         };
-        // EventHandler gets the resource/bool-value and call the Broadcast()-method/write in the channel
+        // EventHandler gets the resource/id/bool-value and call the Broadcast()-method/write in the channel
 
         try
         {
@@ -471,7 +477,7 @@ public class ResourceModificationController : ControllerBase
             var converter = new ResourceToModelConverter(_resourceTypeTree, _serialization);
             var resourceModel = _resourceManagement.ReadUnsafe(id, converter.GetDetails);
             var json = JsonConvert.SerializeObject(resourceModel, _serializerSettings);
-            channel.Writer.TryWrite(new Tuple<string, string>(eventName, json));
+            channel.Writer.TryWrite(new SseItem<string>(json, eventName));
         }
         // takes resource into jason and send it with eventname in channel
     }
