@@ -37,7 +37,6 @@ import {
   OperationCreationContextModel,
   ProductModel,
   ProductQuery,
-  RecipeFilter,
   RecipeModel,
   RevisionFilter
 } from '@api/models';
@@ -125,7 +124,6 @@ export class CreateDialog {
     params: () => ({
       query:
         <ProductQuery>{
-          recipeFilter: RecipeFilter.WithRecipe,
           revisionFilter: RevisionFilter.All,
         }
     }),
