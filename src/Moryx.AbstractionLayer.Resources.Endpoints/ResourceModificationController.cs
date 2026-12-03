@@ -8,6 +8,7 @@ using System.Net;
 using System.Net.ServerSentEvents;
 using System.Reflection;
 using System.Runtime.Serialization;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -403,11 +404,19 @@ public class ResourceModificationController : ControllerBase
         }
     }
 
+    public enum EventName
+    {
+        Added,
+        Removed,
+        Changed,
+        StateChanged
+    }
+
     [HttpGet("stream")]
-    [ProducesResponseType(typeof(ResourceModel), StatusCodes.Status200OK)] // TODO: kontrollieren ob typeof korrekt ist, da hier bei public async Task<...> nichts angegeben ist
+    [ProducesResponseType(typeof(ResourceModel), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(string), StatusCodes.Status400BadRequest)]
     [Authorize(Policy = ResourcePermissions.CanDelete)]
-    public async Task OperationStream(CancellationToken cancellationToken)
+    public async Task Stream(CancellationToken cancellationToken)
     {
         var response = Response;
         response.Headers["Content-Type"] = "text/event-stream";
@@ -417,31 +426,31 @@ public class ResourceModificationController : ControllerBase
         // create channel for response-objects
 
         EventHandler<IResource> addedEventHandler = (_, eventArgs) =>
-            Broadcast(eventArgs, "Added");
+            Broadcast(eventArgs, EventName.Added);
 
         EventHandler<IResource> removedEventHandler = (_, eventArgs) =>
         {
             var id = eventArgs.Id;
             var json = JsonConvert.SerializeObject(id, _serializerSettings);
-            channel.Writer.TryWrite(new SseItem<string>(json, "Removed"));
+            channel.Writer.TryWrite(new SseItem<string>(json, EventName.Removed.ToString()));
         };
 
         EventHandler<IResource> changedEventHandler = (_, eventArgs) =>
-            Broadcast(eventArgs, "Changed");
+            Broadcast(eventArgs, EventName.Changed);
 
         EventHandler<bool> stateChangedEventHandler = (_, ready) =>
         {
             if (ready)
             {
                 var json = JsonConvert.SerializeObject(ready, _serializerSettings);
-                channel.Writer.TryWrite(new SseItem<string>(json, "StateChanged"));
+                channel.Writer.TryWrite(new SseItem<string>(json, EventName.StateChanged.ToString()));
             }
         };
         // EventHandler gets the resource/id/bool-value and call the Broadcast()-method/write in the channel
 
         try
         {
-            var result = TypedResults.ServerSentEvents(channel.Reader.ReadAllAsync(cancellationToken)); // hier wird auf neue Nachrichten gewartet(->Async.) um diese dann weiterzugeben, mit cancelationToken kann das ganze geschlossen werden sodass nicht mehr gewartet wird
+            var result = TypedResults.ServerSentEvents(channel.Reader.ReadAllAsync(cancellationToken));
             // wait for new event
             _resourceManagement.ResourceAdded += addedEventHandler;
             _resourceManagement.ResourceRemoved += removedEventHandler;
@@ -471,14 +480,15 @@ public class ResourceModificationController : ControllerBase
             // cancel the EventHandler
         }
         return;
-        void Broadcast(IResource eventArgs, string eventName)
+
+        // takes resource into JSON and send it with eventname in channel
+        void Broadcast(IResource eventArgs, EventName eventName)
         {
             var id = eventArgs.Id;
             var converter = new ResourceToModelConverter(_resourceTypeTree, _serialization);
             var resourceModel = _resourceManagement.ReadUnsafe(id, converter.GetDetails);
             var json = JsonConvert.SerializeObject(resourceModel, _serializerSettings);
-            channel.Writer.TryWrite(new SseItem<string>(json, eventName));
+            channel.Writer.TryWrite(new SseItem<string>(json, eventName.ToString()));
         }
-        // takes resource into jason and send it with eventname in channel
     }
 }
