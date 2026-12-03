@@ -20,7 +20,7 @@
   @if (params?.subEntries?.length) {
     <navigable-entry-editor
       [entry]="params!" (entryChange)="onParametersChange($event)"
-      [disabled]="false"
+      [disabled]="false" class="entry-editor"
       queryParam="nodePropertiesEditor" />
   }
 }

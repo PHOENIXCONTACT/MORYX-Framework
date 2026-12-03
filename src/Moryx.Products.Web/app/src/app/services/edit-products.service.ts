@@ -276,10 +276,10 @@ export class EditProductsService {
     if (!currentProduct?.recipes) {
       return;
     }
-    currentProduct.recipes = currentProduct.recipes.filter(
-      (r) => r.id !== recipe.id
-    );
-    this._currentProduct.set(currentProduct);
+    this._currentProduct.set({
+      ...currentProduct,
+      recipes: currentProduct.recipes.filter((r) => r.id !== recipe.id)
+    });
   }
 
   setPartConnector(partConnector: PartConnector | undefined) {
