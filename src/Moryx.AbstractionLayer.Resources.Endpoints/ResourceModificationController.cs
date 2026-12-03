@@ -1,11 +1,15 @@
 // Copyright (c) 2026 Phoenix Contact GmbH & Co. KG
 // Licensed under the Apache License, Version 2.0
 
+using System;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Net;
+using System.Net.ServerSentEvents;
 using System.Reflection;
 using System.Runtime.Serialization;
+using System.Security.Cryptography.X509Certificates;
+using System.Threading.Channels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -17,6 +21,8 @@ using Moryx.Configuration;
 using Moryx.Runtime.Modules;
 using Moryx.Serialization;
 using Moryx.Tools;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Serialization;
 
 namespace Moryx.AbstractionLayer.Resources.Endpoints;
 
@@ -32,6 +38,17 @@ public class ResourceModificationController : ControllerBase
     private readonly IResourceManagement _resourceManagement;
     private readonly IResourceTypeTree _resourceTypeTree;
     private readonly ResourceSerialization _serialization;
+
+    private static readonly JsonSerializerSettings _serializerSettings = CreateSerializerSettings();
+    private static JsonSerializerSettings CreateSerializerSettings()
+    {
+        var serializerSettings = new JsonSerializerSettings
+        {
+            ContractResolver = new CamelCasePropertyNamesContractResolver()
+        };
+        serializerSettings.Converters.Add(new Newtonsoft.Json.Converters.StringEnumConverter());
+        return serializerSettings;
+    }
 
     public ResourceModificationController(IResourceManagement resourceManagement,
         IResourceTypeTree resourceTypeTree,
@@ -384,6 +401,94 @@ public class ResourceModificationController : ControllerBase
             }
 
             return true;
+        }
+    }
+
+    public enum EventName
+    {
+        Added,
+        Removed,
+        Changed,
+        StateChanged
+    }
+
+    [HttpGet("stream")]
+    [ProducesResponseType(typeof(ResourceModel), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(string), StatusCodes.Status400BadRequest)]
+    [Authorize(Policy = ResourcePermissions.CanDelete)]
+    public async Task Stream(CancellationToken cancellationToken)
+    {
+        var response = Response;
+        response.Headers["Content-Type"] = "text/event-stream";
+        // create response-object as sse-stream
+
+        var channel = Channel.CreateUnbounded<SseItem<string>>();
+        // create channel for response-objects
+
+        EventHandler<IResource> addedEventHandler = (_, eventArgs) =>
+            Broadcast(eventArgs, EventName.Added);
+
+        EventHandler<IResource> removedEventHandler = (_, eventArgs) =>
+        {
+            var id = eventArgs.Id;
+            var json = JsonConvert.SerializeObject(id, _serializerSettings);
+            channel.Writer.TryWrite(new SseItem<string>(json, EventName.Removed.ToString()));
+        };
+
+        EventHandler<IResource> changedEventHandler = (_, eventArgs) =>
+            Broadcast(eventArgs, EventName.Changed);
+
+        EventHandler<bool> stateChangedEventHandler = (_, ready) =>
+        {
+            if (ready)
+            {
+                var json = JsonConvert.SerializeObject(ready, _serializerSettings);
+                channel.Writer.TryWrite(new SseItem<string>(json, EventName.StateChanged.ToString()));
+            }
+        };
+        // EventHandler gets the resource/id/bool-value and call the Broadcast()-method/write in the channel
+
+        try
+        {
+            var result = TypedResults.ServerSentEvents(channel.Reader.ReadAllAsync(cancellationToken));
+            // wait for new event
+            _resourceManagement.ResourceAdded += addedEventHandler;
+            _resourceManagement.ResourceRemoved += removedEventHandler;
+            _resourceManagement.ResourceChanged += changedEventHandler;
+            if (_resourceManagement is ILifeCycleBoundFacade lf)
+            {
+                // check if interface ILifeCycleBoundFacade would implementet and save object in lf
+                lf.StateChanged += stateChangedEventHandler;
+            }
+            // register the EventHandler
+            await result.ExecuteAsync(HttpContext);
+            // starts sse-stream to given http-conection
+        }
+        catch (OperationCanceledException)
+        {
+            // client disconnected - this is expected, not an error
+        }
+        finally
+        {
+            _resourceManagement.ResourceAdded -= addedEventHandler;
+            _resourceManagement.ResourceRemoved -= removedEventHandler;
+            _resourceManagement.ResourceChanged -= changedEventHandler;
+            if (_resourceManagement is ILifeCycleBoundFacade lf)
+            {
+                lf.StateChanged -= stateChangedEventHandler;
+            }
+            // cancel the EventHandler
+        }
+        return;
+
+        // takes resource into JSON and send it with eventname in channel
+        void Broadcast(IResource eventArgs, EventName eventName)
+        {
+            var id = eventArgs.Id;
+            var converter = new ResourceToModelConverter(_resourceTypeTree, _serialization);
+            var resourceModel = _resourceManagement.ReadUnsafe(id, converter.GetDetails);
+            var json = JsonConvert.SerializeObject(resourceModel, _serializerSettings);
+            channel.Writer.TryWrite(new SseItem<string>(json, eventName.ToString()));
         }
     }
 }
