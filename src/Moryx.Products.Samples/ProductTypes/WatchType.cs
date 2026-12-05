@@ -26,10 +26,16 @@ public class WatchType : ProductType
 
     protected override ProductInstance Instantiate()
     {
-        return new WatchInstance
+        var instance = new WatchInstance
         {
             WatchFace = (WatchFaceInstance)WatchFace.Instantiate(),
             Needles = Needles.Instantiate<NeedleInstance>()
         };
+        instance.WatchFace.Parent = instance;
+        foreach (var n in instance.Needles)
+        {
+            n.Parent = instance;
+        }
+        return instance;
     }
 }
