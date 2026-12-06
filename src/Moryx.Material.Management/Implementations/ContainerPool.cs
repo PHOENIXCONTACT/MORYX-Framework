@@ -112,8 +112,8 @@ internal sealed class ContainerPool(IResourceManagement resourceManagement, IMod
     {
         if (_containers.TryRemove(container.Id, out var cachedContainer))
         {
-            cachedContainer.MaterialUpdated += OnMaterialUpdated;
-            cachedContainer.StateChanged += OnStateChange;
+            cachedContainer.MaterialUpdated -= OnMaterialUpdated;
+            cachedContainer.StateChanged -= OnStateChange;
         }
     }
 

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Phoenix Contact GmbH & Co. KG
 // Licensed under the Apache License, Version 2.0
 
+using System.ComponentModel;
 using Moryx.Container;
 using Moryx.Material.States;
 
@@ -14,19 +15,19 @@ internal sealed class FulfillmentMatcher(IContainerPool containerPool) : IFulfil
 
     public IMaterialContainer? TryMatch(MaterialAnnouncement announcement)
     {
-        // Match by request reference first, then by container identity, then by material.
-        var candidates = containerPool.GetAll(c => c.State is RequestedStateInformation);
-
-        if (string.IsNullOrEmpty(announcement.RequestReference))
+        var candidates = containerPool.GetAll(c => c.State == StateClassification.Requested);
+        // Match by request reference first
+        if (!string.IsNullOrEmpty(announcement.RequestReference))
         {
-            var match = candidates.FirstOrDefault(c =>
-                c.State is StateClassification.Requested); //&& c.RequestId == announcement.RequestReference);
+            var match = candidates.FirstOrDefault(c => c.StateInformation is RequestedStateInformation rs &&
+                string.Equals(rs.RequestId, announcement.RequestReference, StringComparison.Ordinal));
             if (match != null)
             {
                 return match;
             }
         }
 
+        // then by container identity
         if (announcement.ContainerIdentity != null)
         {
             var match = candidates.FirstOrDefault(c =>
@@ -38,6 +39,7 @@ internal sealed class FulfillmentMatcher(IContainerPool containerPool) : IFulfil
             }
         }
 
+        // then by material
         if (!string.IsNullOrEmpty(announcement.Material))
         {
             return candidates.FirstOrDefault(c =>

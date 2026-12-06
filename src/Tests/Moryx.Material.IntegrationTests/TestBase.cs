@@ -7,7 +7,6 @@ using Moryx.Material.Facade;
 using Moryx.Material.IntegrationTests.Dummies;
 using Moryx.Material.Management;
 using Moryx.Material.States;
-using Moryx.Modules;
 using Moryx.TestTools.IntegrationTest;
 using Moryx.Tools;
 using NUnit.Framework;
@@ -68,11 +67,9 @@ internal abstract class TestBase
                 It.IsAny<Func<Resource, Task>>(), It.IsAny<CancellationToken>()))
             .Callback<Type, Func<Resource, Task>, CancellationToken>(async (type, initializer, ct) =>
             {
-                var container = new TestContainer() { Id = 42L };
-                ((IAsyncInitializablePlugin)container).InitializeAsync(ct).GetAwaiter().GetResult();
-                ((IAsyncInitializablePlugin)container).StartAsync(ct).GetAwaiter().GetResult();
+                var container = await TestContainer.Create(42L);
                 // Run initializer to mimic RM behavior (may adjust name/material etc.)
-                initializer?.Invoke(container).GetAwaiter().GetResult();
+                await initializer?.Invoke(container);
                 // Announce container addition so ContainerPool can track it
                 _resourceManagementMock.Raise(m => m.ResourceAdded += null, _resourceManagementMock.Object, container);
             })
@@ -91,9 +88,9 @@ internal abstract class TestBase
 
     public static TestIdentifier DummyIdentifier = new() { Identifier = "Dummy Material Container" };
 
-    public static MaterialRequest DummyMaterialRequest { get; } = new()
+    public static MaterialRequest DummyMaterialRequest => new()
     {
-        Id = "Some Id",
+        Id = Guid.NewGuid().ToString(),
         ContainerIdentity = DummyIdentifier,
         Material = "Some Material",
         RequestedQuantity = 1337,
@@ -102,43 +99,21 @@ internal abstract class TestBase
         CreatedAt = CreationTime
     };
 
-    /// <summary>
-    /// Creates a TestContainer prepopulated from DummyMaterialRequest
-    /// </summary>
-    protected static TestContainer CreateRequestedDummyMaterialContainer(long id) => new()
+    public static MaterialAnnouncement DummyMaterialAnnouncement => new()
     {
-        Id = id,
-        Identity = DummyMaterialRequest.ContainerIdentity,
-        Name = $"Request-{DummyMaterialRequest.Id}",
         Material = DummyMaterialRequest.Material,
-        Quantity = DummyMaterialRequest.RequestedQuantity,
+        AnnouncedQuantity = DummyMaterialRequest.RequestedQuantity,
         Unit = DummyMaterialRequest.Unit,
-        StateInformation = new RequestedStateInformation
-        {
-            RequestId = DummyMaterialRequest.Id,
-            ExpectedArrival = DummyMaterialRequest.ExpectedArrival
-        }
+        CreatedAt = DateTimeOffset.UtcNow,
+        ExpectedArrival = DateTimeOffset.MaxValue
     };
 
     /// <summary>
     /// Creates a <see cref="TestContainer"/> prepopulated in the available state
     /// </summary>
-    protected static TestContainer CreateAvailableDummyMaterialContainer(long id)
-    {
-        var container = new TestContainer()
-        {
-            Id = id,
-            Identity = DummyIdentifier,
-            Name = "Available Material Container",
-            Material = DummyMaterialRequest.Material,
-            Quantity = DummyMaterialRequest.RequestedQuantity,
-            Unit = DummyMaterialRequest.Unit,
-            StateInformation = new AvailableStateInformation(),
-        };
+    protected static async Task<TestContainer> CreateAvailableDummyMaterialContainerAsync(long id)
+        => await TestContainer.Create(id, material: DummyMaterialRequest.Material,
+            quantity: DummyMaterialRequest.RequestedQuantity, unit: DummyMaterialRequest.Unit,
+            identity: DummyIdentifier, stateInformation: new AvailableStateInformation());
 
-        ((IAsyncInitializablePlugin)container).InitializeAsync().GetAwaiter().GetResult();
-        ((IAsyncInitializablePlugin)container).StartAsync().GetAwaiter().GetResult();
-
-        return container;
-    }
 }

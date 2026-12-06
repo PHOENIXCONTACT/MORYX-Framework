@@ -6,6 +6,7 @@ using Moryx.AbstractionLayer.Identity;
 
 namespace Moryx.Material;
 
+// TODO: Display attributes
 /// <summary>
 /// Announcement that material is inbound to the system.
 /// </summary>
