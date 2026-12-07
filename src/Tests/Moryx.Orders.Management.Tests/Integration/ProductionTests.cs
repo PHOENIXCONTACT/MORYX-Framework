@@ -232,9 +232,10 @@ public class ProductionTests
         // Lets produce all the requested Amount
         // Arrange
         var amountReachedEvent = new ManualResetEvent(false);
-        var amountReachedCallback = new EventHandler<OperationEventArgs>(delegate
+        var amountReachedCallback = new EventHandler<OperationEventArgs>(delegate (object _, OperationEventArgs args)
         {
-            amountReachedEvent.Set();
+            if (args.OperationData.State.CanFinalReport)
+                amountReachedEvent.Set();
         });
 
         // Act
