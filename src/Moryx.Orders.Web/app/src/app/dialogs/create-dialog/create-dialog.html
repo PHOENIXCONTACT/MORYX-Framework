@@ -39,7 +39,6 @@
       @for (p of filteredProducts(); track p) {
         <mat-option [value]="p">{{ productToString(p) }}</mat-option>
       }
-      <mat-hint class="product-without-recipe-hint">{{ TranslationConstants.CREATE_DIALOG.HINT | translate }}</mat-hint>
     </mat-autocomplete>
   </mat-form-field>
 
