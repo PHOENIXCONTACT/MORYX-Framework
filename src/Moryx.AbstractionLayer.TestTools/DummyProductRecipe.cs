@@ -29,7 +29,7 @@ public class DummyProductRecipe : ProductRecipe
 
     public override int GetHashCode()
     {
-        throw new NotImplementedException();
+        return base.GetHashCode();
     }
 }
 
@@ -60,6 +60,6 @@ public class DummyProductWorkplanRecipe : DummyProductRecipe, IWorkplanRecipe
 
     public override int GetHashCode()
     {
-        throw new NotImplementedException();
+        return base.GetHashCode();
     }
 }
