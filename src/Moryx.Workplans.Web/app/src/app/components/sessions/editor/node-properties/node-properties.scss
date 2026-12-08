@@ -1,4 +1,11 @@
-@use "@moryx/ngx-web-framework/styles/variables"; 
+@use "@moryx/ngx-web-framework/styles/variables";
+
+:host {
+    overflow: hidden;
+    height: 100%;
+    min-height: 0;
+    box-sizing: border-box;
+}
 
 .side-sheet-title {
     margin-bottom: 20px;
@@ -8,4 +15,10 @@
 .side-sheet-subtitle {
     margin-top: -20px;
     margin-bottom: 20px;
+}
+
+.entry-editor {
+    height: 100%;
+    min-height: 0;
+    box-sizing: border-box;
 }
