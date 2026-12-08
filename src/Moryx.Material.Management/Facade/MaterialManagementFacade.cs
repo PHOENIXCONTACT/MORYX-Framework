@@ -23,6 +23,8 @@ internal sealed class MaterialManagementFacade : FacadeBase, IMaterialManagement
 
     public IResourceTypeTreeExtended ResourceTypes { get; set; }
 
+    public ModuleConfig Config { get; set; }
+
 #pragma warning restore CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
 
     public override void Activate()
@@ -62,7 +64,12 @@ internal sealed class MaterialManagementFacade : FacadeBase, IMaterialManagement
         var supportingTypeNodes = ResourceTypes.SupportedTypes(typeof(IMaterialContainer));
         var supportingTypes = new List<Type>();
         supportingTypeNodes.ForEach(tn => ExtractAllSupportedTypes(tn, supportingTypes));
-        // TODO: Add configurable filter to hide basic types, e.g. from Moryx.Material
+
+        if (Config.ExcludedContainerTypes.Count > 0)
+        {
+            supportingTypes.RemoveAll(t => Config.ExcludedContainerTypes.Contains(t.FullName!));
+        }
+
         return supportingTypes;
     }
 

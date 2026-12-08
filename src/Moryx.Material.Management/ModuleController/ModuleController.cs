@@ -17,9 +17,8 @@ namespace Moryx.Material.Management;
 /// </summary>
 [Display(Name = "Material Management", Description = "Manages material containers, their lifecycle and lineage events.")]
 public class ModuleController(IModuleContainerFactory containerFactory, IConfigManager configManager,
-    ILoggerFactory loggerFactory)
-    : ServerModuleBase<ModuleConfig>(containerFactory, configManager, loggerFactory),
-      IFacadeContainer<IMaterialManagement>
+    ILoggerFactory loggerFactory) : ServerModuleBase<ModuleConfig>(containerFactory, configManager, loggerFactory),
+    IFacadeContainer<IMaterialManagement>
 {
     /// <inheritdoc />
     public override string Name => "Material Management";

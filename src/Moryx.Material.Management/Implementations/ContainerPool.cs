@@ -14,7 +14,8 @@ namespace Moryx.Material.Management.Components;
 
 // ToDo: Add logging for tracked containers, i.e. log state changes 
 [Component(LifeCycle.Singleton, typeof(IContainerPool))]
-internal sealed class ContainerPool(IResourceManagement resourceManagement, IModuleLogger logger) : IContainerPool
+internal sealed class ContainerPool(IResourceManagement resourceManagement, IModuleLogger logger, ModuleConfig config) :
+    IContainerPool
 {
     private readonly ConcurrentDictionary<long, IMaterialContainer> _containers = new();
 
@@ -40,6 +41,13 @@ internal sealed class ContainerPool(IResourceManagement resourceManagement, IMod
         if (resource is not IMaterialContainer container)
         {
             return;
+        }
+
+        if (config.ExcludedContainerTypes.Contains(container.GetType().FullName))
+        {
+            Logger.LogWarning("A resource of excluded type {Type} was added to the system. " +
+                "Review {Config} to ensure the exclusion is intentional.",
+                container.GetType().FullName, nameof(ModuleConfig.ExcludedContainerTypes));
         }
 
         Track(container);

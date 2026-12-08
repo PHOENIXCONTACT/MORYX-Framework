@@ -37,15 +37,15 @@ internal abstract class TestBase
         var config = new ModuleConfig();
         config.Initialize();
 
-        CreateResourceManagementMock();
-        CreateResourceTypeTreeMock();
+        SetupResourceManagementMock();
+        SetupResourceTypeTreeMock();
 
         _env = new MoryxTestEnvironment(typeof(ModuleController), [_resourceManagementMock, _resourceTypeTreeMock], config);
         await _env.StartTestModuleAsync();
         _materialManagement = _env.GetTestModule<IMaterialManagement>();
     }
 
-    private void CreateResourceTypeTreeMock()
+    protected void SetupResourceTypeTreeMock()
     {
         _resourceTypeTreeMock = MoryxTestEnvironment.CreateModuleMock<IResourceTypeTreeExtended>();
         _resourceTypeTreeMock.Setup(t => t.SupportedTypes(It.Is<Type>(t => t == typeof(IMaterialContainer))))
@@ -53,7 +53,7 @@ internal abstract class TestBase
                 new ResourceTypeNodeMock(nameof(MaterialContainer), typeof(MaterialContainer), false)]);
     }
 
-    private void CreateResourceManagementMock()
+    protected void SetupResourceManagementMock()
     {
         _resourceManagementMock = MoryxTestEnvironment.CreateModuleMock<IResourceManagement>();
 
