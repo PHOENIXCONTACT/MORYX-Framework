@@ -4,6 +4,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.Serialization;
 using Moryx.AbstractionLayer.Identity;
+using Moryx.AbstractionLayer.Products;
 using Moryx.AbstractionLayer.Resources;
 using Moryx.Material.Integrations.Products;
 using Moryx.Material.States;
