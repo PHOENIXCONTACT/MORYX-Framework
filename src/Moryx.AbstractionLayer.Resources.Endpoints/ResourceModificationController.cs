@@ -9,6 +9,8 @@ using System.Net.ServerSentEvents;
 using System.Reflection;
 using System.Runtime.Serialization;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -39,16 +41,11 @@ public class ResourceModificationController : ControllerBase
     private readonly IResourceTypeTree _resourceTypeTree;
     private readonly ResourceSerialization _serialization;
 
-    private static readonly JsonSerializerSettings _serializerSettings = CreateSerializerSettings();
-    private static JsonSerializerSettings CreateSerializerSettings()
+    private static readonly JsonSerializerOptions _serializerOptions = new()
     {
-        var serializerSettings = new JsonSerializerSettings
-        {
-            ContractResolver = new CamelCasePropertyNamesContractResolver()
-        };
-        serializerSettings.Converters.Add(new Newtonsoft.Json.Converters.StringEnumConverter());
-        return serializerSettings;
-    }
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter() }
+    };
 
     public ResourceModificationController(IResourceManagement resourceManagement,
         IResourceTypeTree resourceTypeTree,
@@ -429,11 +426,7 @@ public class ResourceModificationController : ControllerBase
             Broadcast(eventArgs, EventName.Added);
 
         EventHandler<IResource> removedEventHandler = (_, eventArgs) =>
-        {
-            var id = eventArgs.Id;
-            var json = JsonConvert.SerializeObject(id, _serializerSettings);
-            channel.Writer.TryWrite(new SseItem<string>(json, EventName.Removed.ToString()));
-        };
+            Broadcast(eventArgs, EventName.Removed);
 
         EventHandler<IResource> changedEventHandler = (_, eventArgs) =>
             Broadcast(eventArgs, EventName.Changed);
@@ -442,7 +435,7 @@ public class ResourceModificationController : ControllerBase
         {
             if (ready)
             {
-                var json = JsonConvert.SerializeObject(ready, _serializerSettings);
+                var json = System.Text.Json.JsonSerializer.Serialize(ready, _serializerOptions);
                 channel.Writer.TryWrite(new SseItem<string>(json, EventName.StateChanged.ToString()));
             }
         };
@@ -485,9 +478,7 @@ public class ResourceModificationController : ControllerBase
         void Broadcast(IResource eventArgs, EventName eventName)
         {
             var id = eventArgs.Id;
-            var converter = new ResourceToModelConverter(_resourceTypeTree, _serialization);
-            var resourceModel = _resourceManagement.ReadUnsafe(id, converter.GetDetails);
-            var json = JsonConvert.SerializeObject(resourceModel, _serializerSettings);
+            var json = System.Text.Json.JsonSerializer.Serialize(id, _serializerOptions);
             channel.Writer.TryWrite(new SseItem<string>(json, eventName.ToString()));
         }
     }
