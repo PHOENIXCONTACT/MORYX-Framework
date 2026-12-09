@@ -70,7 +70,7 @@ public abstract class MaterialContainer : Resource, IMaterialContainer, IStateCo
     [DataMember]
     [EntrySerialize, ReadOnly(true)]
     [Display(Name = "State Information", Description = "Information about the current state of the container.")]
-    public StateInformation? StateInformation { get; private set; }
+    public StateInformation? StateInformation { get; set; }
 
     /// <inheritdoc />
     /// <remarks>
