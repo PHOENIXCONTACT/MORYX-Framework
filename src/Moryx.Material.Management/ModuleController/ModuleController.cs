@@ -7,6 +7,7 @@ using Moryx.AbstractionLayer.Resources;
 using Moryx.Configuration;
 using Moryx.Container;
 using Moryx.Material.Facade;
+using Moryx.Material.Management.Components;
 using Moryx.Runtime.Modules;
 
 namespace Moryx.Material.Management;
@@ -16,9 +17,8 @@ namespace Moryx.Material.Management;
 /// </summary>
 [Display(Name = "Material Management", Description = "Manages material containers, their lifecycle and lineage events.")]
 public class ModuleController(IModuleContainerFactory containerFactory, IConfigManager configManager,
-    ILoggerFactory loggerFactory)
-    : ServerModuleBase<ModuleConfig>(containerFactory, configManager, loggerFactory),
-      IFacadeContainer<IMaterialManagement>
+    ILoggerFactory loggerFactory) : ServerModuleBase<ModuleConfig>(containerFactory, configManager, loggerFactory),
+    IFacadeContainer<IMaterialManagement>
 {
     /// <inheritdoc />
     public override string Name => "Material Management";
@@ -35,30 +35,35 @@ public class ModuleController(IModuleContainerFactory containerFactory, IConfigM
     /// Resource type tree is required to discover creatable <see cref="IMaterialContainer"/> resource types.
     /// </summary>
     [RequiredModuleApi(IsStartDependency = true, IsOptional = false)]
-    public IResourceTypeTree ResourceTypes { get; set; }
+    public IResourceTypeTreeExtended ResourceTypes { get; set; }
 
 #pragma warning restore CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
 
     /// <inheritdoc />
     protected override Task OnInitializeAsync(CancellationToken cancellationToken)
     {
-        Container.SetInstance(ResourceManagement)
-            .SetInstance(ResourceTypes);
+        Container.SetInstance(ResourceManagement).SetInstance(ResourceTypes);
         return Task.CompletedTask;
     }
 
     /// <inheritdoc />
-    protected override async Task OnStartAsync(CancellationToken cancellationToken)
+    protected override async Task OnStartAsync(CancellationToken cancellationToken = default)
     {
-        await Container.Resolve<ComponentOrchestration>().StartAsync(cancellationToken);
+        await Container.Resolve<ILineageEventStorage>().StartAsync(cancellationToken);
+        await Container.Resolve<IContainerPool>().StartAsync(cancellationToken);
+        Container.Resolve<IMaterialFlowHandler>().Start();
+        Container.Resolve<IFulfillmentMatcher>().Start();
         ActivateFacade(_facade);
     }
 
     /// <inheritdoc />
-    protected override async Task OnStopAsync(CancellationToken cancellationToken)
+    protected override async Task OnStopAsync(CancellationToken cancellationToken = default)
     {
         DeactivateFacade(_facade);
-        await Container.Resolve<ComponentOrchestration>().StopAsync(cancellationToken);
+        Container.Resolve<IFulfillmentMatcher>().Start();
+        Container.Resolve<IMaterialFlowHandler>().Start();
+        await Container.Resolve<IContainerPool>().StartAsync(cancellationToken);
+        await Container.Resolve<ILineageEventStorage>().StartAsync(cancellationToken);
     }
 
     private readonly MaterialManagementFacade _facade = new();

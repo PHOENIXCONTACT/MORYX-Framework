@@ -3,6 +3,7 @@
 
 using Moryx.AbstractionLayer.Resources;
 using Moryx.Factory;
+using Moryx.Material.Facade;
 using Moryx.Material.Integrations.Orders;
 using Moryx.Material.States;
 using Moryx.Tools;
@@ -58,20 +59,20 @@ internal static class MaterialManagementConverter
         StateDescription = classification.GetDescription()
     };
 
-    public static PreAdviceDepartureReasonModel ToModel(this PreAdviceDepartureReason reason) => reason switch
+    public static PreAdviceDepartureReasonModel ToModel(this PreAdviceReason reason) => reason switch
     {
-        PreAdviceDepartureReason.FinishedGoods => PreAdviceDepartureReasonModel.FinishedGoods,
-        PreAdviceDepartureReason.UnusedMaterial => PreAdviceDepartureReasonModel.UnusedMaterial,
-        PreAdviceDepartureReason.Transfer => PreAdviceDepartureReasonModel.Transfer,
-        PreAdviceDepartureReason.Scrap => PreAdviceDepartureReasonModel.Scrap,
-        PreAdviceDepartureReason.Other => PreAdviceDepartureReasonModel.Other,
+        PreAdviceReason.FinishedGoods => PreAdviceDepartureReasonModel.FinishedGoods,
+        PreAdviceReason.UnusedMaterial => PreAdviceDepartureReasonModel.UnusedMaterial,
+        PreAdviceReason.Transfer => PreAdviceDepartureReasonModel.Transfer,
+        PreAdviceReason.Scrap => PreAdviceDepartureReasonModel.Scrap,
+        PreAdviceReason.Other => PreAdviceDepartureReasonModel.Other,
         _ => PreAdviceDepartureReasonModel.Other
     };
 
-    public static IReadOnlyList<MaterialContainerModel> ToModels(this IEnumerable<IMaterialContainer> containers)
-        => containers.Select(c => c.ToModel()).ToArray();
+    public static IReadOnlyList<MaterialContainerModel> ToModels(this IEnumerable<IMaterialContainer> containers,
+        IMaterialManagement withTypeProvider) => containers.Select(c => c.ToModel(withTypeProvider)).ToArray();
 
-    public static MaterialContainerModel ToModel(this IMaterialContainer container)
+    public static MaterialContainerModel ToModel(this IMaterialContainer container, IMaterialManagement typeProvider)
     {
         var containerModel = new MaterialContainerModel
         {
@@ -83,12 +84,15 @@ internal static class MaterialManagementConverter
             Quantity = container.Quantity,
             Unit = container.Unit,
             State = container.State.ToModel(),
-            Type = container.GetType().ToModel(),
+            Type = typeProvider.GetContainerType(container).ToModel(),
         };
 
-        if (container is IOrderLinkedMaterialContainer { LinkedOrder: not null } orderLinkedContainer)
+        foreach (var reference in container.Links.Select(l => l.CurrentReference))
         {
-            containerModel.References.Add(orderLinkedContainer.LinkedOrder.ToModel());
+            if (reference is OrderReference orderReference)
+            {
+                containerModel.References.Add(orderReference.ToModel());
+            }
         }
 
         return containerModel;
@@ -102,14 +106,14 @@ internal static class MaterialManagementConverter
     #endregion
 
     #region ToBusiness
-    public static PreAdviceDepartureReason ToBusiness(this PreAdviceDepartureReasonModel reason) => reason switch
+    public static PreAdviceReason ToBusiness(this PreAdviceDepartureReasonModel reason) => reason switch
     {
-        PreAdviceDepartureReasonModel.FinishedGoods => PreAdviceDepartureReason.FinishedGoods,
-        PreAdviceDepartureReasonModel.UnusedMaterial => PreAdviceDepartureReason.UnusedMaterial,
-        PreAdviceDepartureReasonModel.Transfer => PreAdviceDepartureReason.Transfer,
-        PreAdviceDepartureReasonModel.Scrap => PreAdviceDepartureReason.Scrap,
-        PreAdviceDepartureReasonModel.Other => PreAdviceDepartureReason.Other,
-        _ => PreAdviceDepartureReason.Other
+        PreAdviceDepartureReasonModel.FinishedGoods => PreAdviceReason.FinishedGoods,
+        PreAdviceDepartureReasonModel.UnusedMaterial => PreAdviceReason.UnusedMaterial,
+        PreAdviceDepartureReasonModel.Transfer => PreAdviceReason.Transfer,
+        PreAdviceDepartureReasonModel.Scrap => PreAdviceReason.Scrap,
+        PreAdviceDepartureReasonModel.Other => PreAdviceReason.Other,
+        _ => PreAdviceReason.Other
     };
 
     public static MaterialPreAdvice ToBusiness(this PreAdviceModel model) => new()

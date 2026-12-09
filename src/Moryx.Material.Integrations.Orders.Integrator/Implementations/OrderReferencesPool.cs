@@ -1,0 +1,114 @@
+// Copyright (c) 2026 Phoenix Contact GmbH & Co. KG
+// Licensed under the Apache License, Version 2.0
+
+using System.Collections.Concurrent;
+using Moryx.Container;
+using Moryx.Material.Linking;
+using Moryx.Orders;
+using Moryx.Serialization;
+using Moryx.Tools;
+
+namespace Moryx.Material.Integrations.Orders.Integrator.Components;
+
+// ToDo: Add logic for references only using an order number without operation number
+[Component(LifeCycle.Singleton, typeof(IOrderReferencesPool))]
+internal class OrderReferencesPool(IOrderManagement orderManagement) : IOrderReferencesPool
+{
+    private readonly ConcurrentDictionary<Guid, InternalOrderReference> _operationReferences = new();
+    private readonly Lock _acquire = new();
+
+    #region Lifecycle
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        orderManagement.OperationUpdated += OnOperationUpdated;
+        orderManagement.OperationCompleted += OnOperationCompleted;
+
+        orderManagement.GetOperations(o => o.State < OperationStateClassification.Completed)
+            .ForEach(SynchronizeReferenceOf);
+
+        return Task.CompletedTask;
+    }
+
+    private void OnOperationUpdated(object? sender, OperationChangedEventArgs e)
+    {
+        SynchronizeReferenceOf(e.Operation);
+    }
+
+    private void SynchronizeReferenceOf(Operation operation)
+    {
+        // Find and replace stale references with made-up Guids
+        if (!_operationReferences.TryGetValue(operation.Identifier, out var reference))
+        {
+            var stale = _operationReferences.SingleOrDefault(pair => pair.Value.OrderNumber == operation.Order.Number
+                && pair.Value.OperationNumber == operation.Number);
+
+            _operationReferences.TryRemove(stale.Key, out _);
+
+            reference = stale.Value ?? new InternalOrderReference(operation.Order.Number, operation.Number);
+            _operationReferences[operation.Identifier] = reference;
+        }
+
+        reference.Status = operation.State;
+        reference.Source = operation.Source;
+        reference.State = ReferenceState.Active;
+    }
+
+    private void OnOperationCompleted(object? sender, OperationReportEventArgs e)
+    {
+        _ = _operationReferences.TryRemove(e.Operation.Identifier, out var completedOperation);
+        completedOperation?.State = ReferenceState.Inactive;
+        completedOperation?.Status = e.Operation.State;
+        completedOperation?.Source = e.Operation.Source;
+    }
+
+    private static void Deactivate(KeyValuePair<Guid, InternalOrderReference> pair)
+    {
+        var operation = pair.Value;
+        operation.State = ReferenceState.Inactive;
+        operation.Status = null;
+        operation.Source = null;
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        orderManagement.OperationUpdated -= OnOperationUpdated;
+        orderManagement.OperationCompleted -= OnOperationCompleted;
+
+        _operationReferences.Where(r => r.Value.IsValid()).ForEach(Deactivate);
+        _operationReferences.Clear();
+
+        return Task.CompletedTask;
+    }
+    #endregion
+
+    #region IOrderReferencesPool
+
+    public IReadOnlyList<OrderReference> GetAll() => [.. _operationReferences.Values];
+
+    // References are synchronized with the operations of the order management rather than their usage by links
+    public Task<OrderReference> AcquireAsync(OrderReference reference, CancellationToken cancellationToken = default)
+    {
+        var order = reference.OrderNumber;
+        var operation = reference.OperationNumber;
+
+        lock (_acquire)
+        {
+            var existing = _operationReferences.SingleOrDefault(pair =>
+                pair.Value.OrderNumber == order && pair.Value.OperationNumber == operation,
+                new KeyValuePair<Guid, InternalOrderReference>(Guid.NewGuid(), default)).Key;
+
+            var managedReference = _operationReferences.GetOrAdd(existing, guid => new(order, operation)
+            {
+                State = ReferenceState.Unavailable
+            });
+            return Task.FromResult<OrderReference>(managedReference);
+        }
+    }
+
+    // References are synchronized with the operations of the order management, not their usage by links
+    public void Release(OrderReference? reference)
+    {
+    }
+
+    #endregion
+}

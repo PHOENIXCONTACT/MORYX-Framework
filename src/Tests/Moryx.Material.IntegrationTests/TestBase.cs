@@ -2,17 +2,14 @@
 // Licensed under the Apache License, Version 2.0
 
 using Moq;
-using Moryx.AbstractionLayer.Capabilities;
 using Moryx.AbstractionLayer.Resources;
-using Moryx.Material;
 using Moryx.Material.Facade;
+using Moryx.Material.IntegrationTests.Dummies;
 using Moryx.Material.Management;
 using Moryx.Material.States;
-using Moryx.Modules;
 using Moryx.TestTools.IntegrationTest;
 using Moryx.Tools;
 using NUnit.Framework;
-
 
 namespace Moryx.Material.IntegrationTests;
 
@@ -21,7 +18,7 @@ internal abstract class TestBase
 {
     protected MoryxTestEnvironment _env = null!;
     protected Mock<IResourceManagement> _resourceManagementMock = null!;
-    protected Mock<IResourceTypeTree> _resourceTypeTreeMock = null!;
+    protected Mock<IResourceTypeTreeExtended> _resourceTypeTreeMock = null!;
 
     protected IMaterialManagement _materialManagement = null!;
 
@@ -40,23 +37,23 @@ internal abstract class TestBase
         var config = new ModuleConfig();
         config.Initialize();
 
-        CreateResourceManagementMock();
-        CreateResourceTypeTreeMock();
+        SetupResourceManagementMock();
+        SetupResourceTypeTreeMock();
 
         _env = new MoryxTestEnvironment(typeof(ModuleController), [_resourceManagementMock, _resourceTypeTreeMock], config);
         await _env.StartTestModuleAsync();
         _materialManagement = _env.GetTestModule<IMaterialManagement>();
     }
 
-    private void CreateResourceTypeTreeMock()
+    protected void SetupResourceTypeTreeMock()
     {
-        _resourceTypeTreeMock = MoryxTestEnvironment.CreateModuleMock<IResourceTypeTree>();
+        _resourceTypeTreeMock = MoryxTestEnvironment.CreateModuleMock<IResourceTypeTreeExtended>();
         _resourceTypeTreeMock.Setup(t => t.SupportedTypes(It.Is<Type>(t => t == typeof(IMaterialContainer))))
             .Returns((Type constraint) => [new ResourceTypeNodeMock(nameof(BasicMaterialContainer), typeof(BasicMaterialContainer), true),
                 new ResourceTypeNodeMock(nameof(MaterialContainer), typeof(MaterialContainer), false)]);
     }
 
-    private void CreateResourceManagementMock()
+    protected void SetupResourceManagementMock()
     {
         _resourceManagementMock = MoryxTestEnvironment.CreateModuleMock<IResourceManagement>();
 
@@ -70,11 +67,9 @@ internal abstract class TestBase
                 It.IsAny<Func<Resource, Task>>(), It.IsAny<CancellationToken>()))
             .Callback<Type, Func<Resource, Task>, CancellationToken>(async (type, initializer, ct) =>
             {
-                var container = new MockMaterialContainer() { Id = 42L };
-                ((IAsyncInitializablePlugin)container).InitializeAsync().GetAwaiter().GetResult();
-                ((IAsyncInitializablePlugin)container).StartAsync().GetAwaiter().GetResult();
+                var container = await TestContainer.Create(42L);
                 // Run initializer to mimic RM behavior (may adjust name/material etc.)
-                initializer?.Invoke(container).GetAwaiter().GetResult();
+                await initializer?.Invoke(container);
                 // Announce container addition so ContainerPool can track it
                 _resourceManagementMock.Raise(m => m.ResourceAdded += null, _resourceManagementMock.Object, container);
             })
@@ -91,11 +86,11 @@ internal abstract class TestBase
 
     public static DateTimeOffset ArrivalTime => new(1923, 1, 1, 1, 1, 1, TimeSpan.Zero);
 
-    public static MockIdentifier DummyIdentifier = new() { Identifier = "Dummy Material Container" };
+    public static TestIdentifier DummyIdentifier = new() { Identifier = "Dummy Material Container" };
 
-    public static MaterialRequest DummyMaterialRequest { get; } = new()
+    public static MaterialRequest DummyMaterialRequest => new()
     {
-        Id = "Some Id",
+        Id = Guid.NewGuid().ToString(),
         ContainerIdentity = DummyIdentifier,
         Material = "Some Material",
         RequestedQuantity = 1337,
@@ -104,43 +99,21 @@ internal abstract class TestBase
         CreatedAt = CreationTime
     };
 
-    /// <summary>
-    /// Creates a MockMaterialContainer prepopulated from DummyMaterialRequest
-    /// </summary>
-    protected static MockMaterialContainer CreateRequestedDummyMaterialContainer(long id) => new()
+    public static MaterialAnnouncement DummyMaterialAnnouncement => new()
     {
-        Id = id,
-        Identity = DummyMaterialRequest.ContainerIdentity,
-        Name = $"Request-{DummyMaterialRequest.Id}",
         Material = DummyMaterialRequest.Material,
-        Quantity = DummyMaterialRequest.RequestedQuantity,
+        AnnouncedQuantity = DummyMaterialRequest.RequestedQuantity,
         Unit = DummyMaterialRequest.Unit,
-        StateInformation = new RequestedStateInformation
-        {
-            RequestId = DummyMaterialRequest.Id,
-            ExpectedArrival = DummyMaterialRequest.ExpectedArrival
-        }
+        CreatedAt = DateTimeOffset.UtcNow,
+        ExpectedArrival = DateTimeOffset.MaxValue
     };
 
     /// <summary>
-    /// Creates a <see cref="MockMaterialContainer"/> prepopulated in the available state
+    /// Creates a <see cref="TestContainer"/> prepopulated in the available state
     /// </summary>
-    protected static MockMaterialContainer CreateAvailableDummyMaterialContainer(long id)
-    {
-        var container = new MockMaterialContainer()
-        {
-            Id = id,
-            Identity = DummyIdentifier,
-            Name = "Available Material Container",
-            Material = DummyMaterialRequest.Material,
-            Quantity = DummyMaterialRequest.RequestedQuantity,
-            Unit = DummyMaterialRequest.Unit,
-            StateInformation = new AvailableStateInformation(),
-        };
+    protected static async Task<TestContainer> CreateAvailableDummyMaterialContainerAsync(long id)
+        => await TestContainer.Create(id, material: DummyMaterialRequest.Material,
+            quantity: DummyMaterialRequest.RequestedQuantity, unit: DummyMaterialRequest.Unit,
+            identity: DummyIdentifier, stateInformation: new AvailableStateInformation());
 
-        ((IAsyncInitializablePlugin)container).InitializeAsync().GetAwaiter().GetResult();
-        ((IAsyncInitializablePlugin)container).StartAsync().GetAwaiter().GetResult();
-
-        return container;
-    }
 }

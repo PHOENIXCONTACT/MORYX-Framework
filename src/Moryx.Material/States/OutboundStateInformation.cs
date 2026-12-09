@@ -14,18 +14,17 @@ namespace Moryx.Material.States;
 [Display(Name = "Outbound", Description = "Container has an active pre-advice for departure.")]
 public class OutboundStateInformation : StateInformation
 {
-    // ToDo: Reason seems to be the wrong term
     /// <summary>
     /// Reason for the announced departure.
     /// </summary>
     [DataMember]
     [Display(Name = "Departure Reason", Description = "Reason for the container leaving the current location.")]
-    public PreAdviceDepartureReason DepartureReason { get; set; }
+    public PreAdviceReason Reason { get; set; }
 
     /// <inheritdoc />
     public override string ToString()
     {
-        var display = typeof(PreAdviceDepartureReason).GetMember(nameof(DepartureReason))
+        var display = typeof(PreAdviceReason).GetMember(nameof(Reason))
             .Single().GetDisplayName();
         return $"Outbound ({display})";
     }
@@ -34,7 +33,7 @@ public class OutboundStateInformation : StateInformation
 /// <summary>
 /// Reason for the departure of a container in <see cref="OutboundStateInformation"/>.
 /// </summary>
-public enum PreAdviceDepartureReason
+public enum PreAdviceReason
 {
     /// <summary>Finished goods are leaving the production line.</summary>
     [Display(Name = "Finished Goods")]
