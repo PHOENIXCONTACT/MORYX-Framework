@@ -137,6 +137,10 @@ export class BeginDialog {
     this.targetAmountControl.setValue(this.minimalTargetAmount);
   }
 
+  protected setOpenAmount() {
+    this.targetAmountControl.setValue(Math.max(this.residualAmount, this.minimalTargetAmount));
+  }
+
   protected changeTargetAmount(change: number) {
     this.targetAmountControl.setValue(this.targetAmountControl.value + change);
   }

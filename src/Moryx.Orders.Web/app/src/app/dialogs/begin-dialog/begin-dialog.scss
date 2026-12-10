@@ -19,6 +19,13 @@
   margin-bottom: 8px;
 }
 
+.paste-amount-button {
+  vertical-align: middle;
+  margin-left: 4px;
+  --mat-icon-button-state-layer-size: 32px;
+  padding: 4px;
+}
+
 .content-calculation-button {
   margin: 1px 4px;
 }
