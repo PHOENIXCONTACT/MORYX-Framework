@@ -5,3 +5,4 @@ using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("Moryx.Material.Tests")]
 [assembly: InternalsVisibleTo("Moryx.Material.IntegrationTests")]
+[assembly: InternalsVisibleTo("Moryx.Material.Integrations.Orders.Integrator.Tests")]
