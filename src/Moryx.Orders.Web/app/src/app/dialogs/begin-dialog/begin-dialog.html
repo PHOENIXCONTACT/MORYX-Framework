@@ -32,7 +32,13 @@
 
   <div class="data-grid">
     <div class="content-data-entry">
-      <span><b>{{ TranslationConstants.BEGIN_DIALOG.TOTAL_AMOUNT | translate }}</b></span>
+      <span>
+        <b>{{ TranslationConstants.BEGIN_DIALOG.TOTAL_AMOUNT | translate }}</b>
+        <button mat-icon-button type="button" [disabled]="!canBegin"
+                (click)="setOpenAmount()" class="paste-amount-button">
+          <mat-icon>content_paste</mat-icon>
+        </button>
+      </span>
       <div>{{ operation.model.totalAmount }}</div>
     </div>
     <div class="content-data-entry">
@@ -73,8 +79,7 @@
     <button mat-icon-button type="button" matPrefix [disabled]="hasMinimalValue()"
             (click)="setMinTargetAmount()" class="min-amount-button">
       <mat-icon>align_justify_flex_start</mat-icon>
-    </button>
-    <button mat-button type="button" matSuffix mat-stroked-button [disabled]="hasMinimalValue()"
+    </button>    <button mat-button type="button" matSuffix mat-stroked-button [disabled]="hasMinimalValue()"
             (click)="changeTargetAmount(-10)" class="content-calculation-button">
       -10
     </button>
