@@ -75,6 +75,10 @@ export class OperatorSelector implements OnInit {
     this.operatorService.getOperators().then(o => {
       this.providesOperatorSelection.set(this.operatorService.available);
       this.operators = o;
+      if(this.operators.length > 0) {
+        var loggedInOperators = this.operators.filter(o => o.signedIn);
+        this.operatorFormControl.setValue(loggedInOperators[0]?.identifier ?? null);
+      }
     });
 
     this.operatorFormControl.valueChanges

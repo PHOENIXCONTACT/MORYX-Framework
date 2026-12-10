@@ -123,7 +123,7 @@ export class BeginDialog {
     this.newTargetAmount = signal(this.data.context.partialAmount || 0);
 
     this.targetAmountControl = new FormControl({
-      value: this.currentPartialAmount,
+      value: this.operation.model.totalAmount,
       disabled: !this.canBegin && !this.canReduce
     });
     this.targetAmountControl.valueChanges.subscribe(value => this.newTargetAmount.set(value));
