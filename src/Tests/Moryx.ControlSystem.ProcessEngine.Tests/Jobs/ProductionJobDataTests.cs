@@ -402,6 +402,154 @@ public class ProductionJobDataTests : JobDataTestBase
         Assert.That(jobData.ReworkedCount, Is.EqualTo(0), "There must be no reworked processes count in other states.");
     }
 
+    // -------------------------------------------------------------------------
+    // Regression test for ArgumentOutOfRangeException in JobDispatcher.Complete
+    // -------------------------------------------------------------------------
+    
+    [Test(Description = "Regression: ArgumentOutOfRangeException when Complete() is called after " +
+                        "all processes already finished naturally and RunningProcesses is empty.")]
+    public void Complete_WhenRunningProcessesIsEmptyAfterNaturalProcessCompletion_ThrowsArgumentOutOfRangeException()
+    {
+        // Arrange
+        // Amount = 0 → endless job. The job never auto-transitions out of Running
+        // based on a process count. This is the scenario where an external Complete()
+        // request (from the Orders layer) arrives after all processes already finished.
+        var jobData = GetProductionJob(0);
+
+        var process = RunFirstProcess(jobData);
+
+        Assert.That(jobData.Classification, Is.EqualTo(JobClassification.Running),
+            "Pre-condition: job must be Running before we trigger the scenario.");
+        Assert.That(jobData.RunningProcesses.Count, Is.EqualTo(1),
+            "Pre-condition: one process must be running.");
+
+        jobData.Dispatcher = new JobDispatcher
+        {
+            ProcessController = new Mock<IProcessController>().Object
+        };
+
+        // The process finishes naturally on the machine (Success).
+        // ProductionJobData.ProcessCompleted() removes it from RunningProcesses.
+        // No dispatcher method is called during a Success completion.
+        SetStateOnProcess(jobData, process, ProcessState.Success);
+
+        // Verify the pre-condition for the bug:
+        //   - RunningProcesses is empty (all processes finished before Complete() arrived)
+        //   - The job is STILL in Running state (there is no auto-transition when the
+        //     last process succeeds in an endless job)
+        Assert.That(jobData.RunningProcesses.Count, Is.EqualTo(0),
+            "Pre-condition: RunningProcesses must be empty to trigger the bug.");
+        Assert.That(jobData.Classification, Is.EqualTo(JobClassification.Running),
+            "Pre-condition: job must still be in Running state despite empty RunningProcesses.");
+
+        // Act
+        // This is what SingleJobOperationDispatcher.CompleteAsync() triggers.
+        jobData.Complete();
+    }
+
+    // -------------------------------------------------------------------------
+    // Regression test for wrong-process interruption in JobDispatcher.Complete
+    // -------------------------------------------------------------------------
+    [Test(Description = "Regression: When the most recently started process (the intended cached " +
+                        "target) finishes naturally before Complete() is called, LastOrDefault() " +
+                        "returns the previous process. That earlier process is wrongly interrupted.")]
+    public void Complete_WhenIntendedCachedProcessAlreadyFinished_InterruptsWrongProcess()
+    {
+        // Arrange
+        // Endless job (amount = 0) so the job always stays in Running state.
+        var jobData = GetProductionJob(0);
+        var processFirst = RunFirstProcess(jobData);       // RunningProcesses = [processFirst]
+        processFirst.Id = 1;
+        var processLast  = AddProcessOnJob(jobData);       // RunningProcesses = [processFirst, processLast]
+        processLast.Id = 2;
+        SetStateOnProcess(jobData, processLast, ProcessState.Running);
+
+        Assert.That(jobData.RunningProcesses.Count, Is.EqualTo(2),
+            "Pre-condition: two processes must be running.");
+        Assert.That(jobData.RunningProcesses.Last(), Is.EqualTo(processLast),
+            "Pre-condition: processLast must be at the tail of RunningProcesses (it is the cached process).");
+
+        // Wire in a real JobDispatcher with a mock ProcessController so we can observe
+        // exactly which process is passed to Interrupt().
+        var processControllerMock = new Mock<IProcessController>();
+        jobData.Dispatcher = new JobDispatcher
+        {
+            ProcessController = processControllerMock.Object
+        };
+
+        // processLast finishes naturally on the machine BEFORE the external Complete() arrives.
+        // ProductionJobData.ProcessCompleted() calls RunningProcesses.Remove(processLast).
+        SetStateOnProcess(jobData, processLast, ProcessState.Success);
+
+        Assert.That(jobData.RunningProcesses.Count, Is.EqualTo(1),
+            "Pre-condition: processLast removed — only processFirst remains.");
+        Assert.That(jobData.RunningProcesses.Contains(processFirst),
+            "Pre-condition: processFirst is still legitimately running.");
+
+        // Act: external Complete() — as triggered by SingleJobOperationDispatcher.CompleteAsync().
+        jobData.Complete();
+
+        // Assert: neither process should be interrupted.
+        // processLast already finished naturally before Complete() arrived — nothing to discard.
+        // processFirst is an earlier process still in progress — it should finish naturally.
+        processControllerMock.Verify(
+            pc => pc.Interrupt(
+                It.Is<IReadOnlyList<ProcessData>>(list => list.Count == 1 && list[0] == processFirst),
+                false),
+            Times.Never,
+            "processFirst is an earlier process still running — Complete() should not touch it.");
+
+        processControllerMock.Verify(
+            pc => pc.Interrupt(
+                It.Is<IReadOnlyList<ProcessData>>(list => list.Count == 1 && list[0] == processLast),
+                false),
+            Times.Never,
+            "processLast already finished before Complete() arrived — there is nothing to interrupt.");
+    }
+
+    [Test(Description = "Happy path: Complete() arrives while the last process is still running. " +
+                        "That process is correctly interrupted; the earlier process is left alone.")]
+    public void Complete_WhenCachedProcessIsStillRunning_InterruptsLastProcessOnly()
+    {
+        // Arrange
+        var jobData = GetProductionJob(0);
+
+        var processFirst = RunFirstProcess(jobData);
+        processFirst.Id = 1;
+        var processLast = AddProcessOnJob(jobData);
+        processLast.Id = 2;
+        SetStateOnProcess(jobData, processLast, ProcessState.Running);
+
+        Assert.That(jobData.RunningProcesses.Count, Is.EqualTo(2));
+        Assert.That(jobData.RunningProcesses.Last(), Is.EqualTo(processLast));
+
+        var processControllerMock = new Mock<IProcessController>();
+        jobData.Dispatcher = new JobDispatcher
+        {
+            ProcessController = processControllerMock.Object
+        };
+
+        // processLast is still running — Complete() arrives before it finishes naturally.
+        // Act
+        jobData.Complete();
+
+        // Assert: processLast (the last dispatched, the intended target) is interrupted.
+        processControllerMock.Verify(
+            pc => pc.Interrupt(
+                It.Is<IReadOnlyList<ProcessData>>(list => list.Count == 1 && list[0] == processLast),
+                false),
+            Times.Once,
+            "processLast is still running when Complete() fires — it is the correct target.");
+
+        // processFirst is left alone to finish naturally.
+        processControllerMock.Verify(
+            pc => pc.Interrupt(
+                It.Is<IReadOnlyList<ProcessData>>(list => list.Count == 1 && list[0] == processFirst),
+                false),
+            Times.Never,
+            "processFirst is an earlier process still in progress — it should not be touched.");
+    }
+
     /// <summary>
     /// Asserts a completed job.
     /// </summary>
