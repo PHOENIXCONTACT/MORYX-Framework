@@ -3,7 +3,9 @@
 
 #pragma warning disable CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider declaring as nullable.
 
+using System.Drawing;
 using Moryx.Tests.Workplans;
+using Moryx.Workplans.WorkplanSteps;
 using NUnit.Framework;
 
 namespace Moryx.Workplans.Editing.Tests;
@@ -78,6 +80,45 @@ public class WorkplanEditingSessionTests
         Assert.That(_workplan.StepC.Inputs[0], Is.EqualTo(_workplan.StepA.Outputs[0]));
         Assert.That(_workplan.StepC.Inputs[0], Is.EqualTo(_workplan.StepB.Outputs[0]));
 
+    }
+
+    [Test]
+    public void AutoLayoutPlacesConnectedStepsWithAnIncompleteJoin()
+    {
+        var workplan = new Workplan();
+        var session = new WorkplanEditingSession(workplan);
+        var start = WorkplanInstance.CreateConnector("Start", NodeClassification.Start);
+        var end = WorkplanInstance.CreateConnector("End", NodeClassification.End);
+        var failed = WorkplanInstance.CreateConnector("Failed", NodeClassification.Failed);
+        var assembly = new DummyStep(2, "Assembly");
+        var join = new JoinWorkplanStep(2);
+        var disconnectedPosition = new Point(-200, -200);
+        var disconnected = new DummyStep(1, "Disconnected") { Position = disconnectedPosition };
+        workplan.Add(start, end, failed, assembly, join, disconnected);
+        session.Connect(start, 0, assembly, 0);
+        session.Connect(assembly, 0, join, 0);
+        session.Connect(join, 0, end, 0);
+
+        session.AutoLayout();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(assembly.Position.Y, Is.GreaterThan(start.Position.Y));
+            Assert.That(join.Position.Y, Is.GreaterThan(assembly.Position.Y));
+            Assert.That(end.Position.Y, Is.GreaterThan(join.Position.Y));
+            Assert.That(disconnected.Position, Is.EqualTo(disconnectedPosition));
+        }
+    }
+
+    [Test]
+    public void EmptyPortsDoNotConnectSteps()
+    {
+        var workplan = new Workplan();
+        var from = new DummyStep(2, "From");
+        var disconnected = new JoinWorkplanStep(2);
+        workplan.Add(from, disconnected);
+
+        Assert.That(workplan.GetNextSteps(from), Is.Empty);
     }
 
     private static bool HasLoseConnectors(WorkplanDummy workplan)
