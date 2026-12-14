@@ -17,8 +17,7 @@ For exact dates see the [MORYX Release Schedule](https://github.com/PHOENIXCONTA
 |---------|---------------------|------------------------|
 | 10.x    | Active Support      | ~ Nov 2030             |
 | 8.x     | Maintenance Support | ~ Nov 2028             |
-| 6.x     | Maintenance Support | ~ Nov 2026             |
-| < 6.0   | End of Life         | —                      |
+| < 8.0   | End of Life         | —                      |
 
 ## Reporting a Vulnerability
 

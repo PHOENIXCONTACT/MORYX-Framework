@@ -13,7 +13,7 @@
       </div>
     </mat-sidenav>
     <mat-sidenav-content>
-      @if (operations().length) {
+      @if (filteredOperations().length) {
         <mat-drawer-container class="operations-drawer-container" [hasBackdrop]="mobileQuery.matches">
           <mat-drawer #drawer [mode]="mobileQuery.matches ? 'over' : 'side'"
                       position="end" class="operations-drawer">
