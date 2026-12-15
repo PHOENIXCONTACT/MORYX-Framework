@@ -7,7 +7,6 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
-using AutoMapper;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -17,7 +16,6 @@ using Moq;
 using Moryx.Identity.AccessManagement;
 using Moryx.Identity.AccessManagement.Controllers;
 using Moryx.Identity.AccessManagement.Data;
-using Moryx.Identity.AccessManagement.Identity;
 using Moryx.Identity.AccessManagement.Models;
 using Moryx.Identity.Models;
 using NUnit.Framework;
@@ -28,7 +26,6 @@ namespace Moryx.Identity.IdentityServer.Controllers.Tests.Identity
     {
         private Mock<MoryxUserManager> _moryxUserManagerMock;
         private Mock<ITokenService> _tokenServiceMock;
-        private Mock<IMapper> _mapperMock;
         private Mock<IConfiguration> _configurationMock;
         private Mock<IPasswordResetService> _pwResetServiceMock;
         private LoginController _loginController;
@@ -39,7 +36,6 @@ namespace Moryx.Identity.IdentityServer.Controllers.Tests.Identity
             _moryxUserManagerMock = new Mock<MoryxUserManager>(
                 Mock.Of<IUserStore<MoryxUser>>(), null, null, null, null, null, null, null, null);
             _tokenServiceMock = new Mock<ITokenService>();
-            _mapperMock = new Mock<IMapper>();
             _configurationMock = new Mock<IConfiguration>();
             _pwResetServiceMock = new Mock<IPasswordResetService>();
 
@@ -66,11 +62,11 @@ namespace Moryx.Identity.IdentityServer.Controllers.Tests.Identity
             var jwtTokenHandler = new JwtSecurityTokenHandler();
             var token = jwtTokenHandler.CreateToken(tokenDescriptor);
             var jwtToken = jwtTokenHandler.WriteToken(token);
-            _tokenServiceMock.Setup(x => x.GenerateToken(It.IsAny<MoryxUser>())).ReturnsAsync(new AuthResult { Success = true, Token = jwtToken, RefreshToken = jwtToken });
+            _tokenServiceMock.Setup(x => x.GenerateTokenAsync(It.IsAny<MoryxUser>())).ReturnsAsync(new AuthResult { Success = true, Token = jwtToken, RefreshToken = jwtToken });
             _moryxUserManagerMock.Setup(x => x.CheckPasswordAsync(It.IsAny<MoryxUser>(), It.IsAny<string>())).ReturnsAsync(true);
             _moryxUserManagerMock.Setup(x => x.FindByNameAsync(It.IsAny<string>())).ReturnsAsync(moryxUser);
 
-            _loginController = new LoginController(_moryxUserManagerMock.Object, _tokenServiceMock.Object, _mapperMock.Object, _configurationMock.Object, _pwResetServiceMock.Object);
+            _loginController = new LoginController(_moryxUserManagerMock.Object, _tokenServiceMock.Object, _configurationMock.Object, _pwResetServiceMock.Object);
         }
 
         [Test]
@@ -131,7 +127,7 @@ namespace Moryx.Identity.IdentityServer.Controllers.Tests.Identity
                 ResetToken = maliciouslyChangeOtherPw ? Guid.NewGuid().ToString() : randomResetToken,
                 UserId = maliciouslyChangeOtherPw ? Guid.NewGuid().ToString() : randomUserName,
             };
-            _pwResetServiceMock.Setup(p => p.GetPasswordReset(It.IsAny<string>())).Returns(Task.FromResult(pwReset));
+            _pwResetServiceMock.Setup(p => p.GetPasswordResetAsync(It.IsAny<string>())).ReturnsAsync(pwReset);
 
             var resetModel = new MoryxUserResetPasswordModel()
             {

@@ -127,11 +127,14 @@
     <Project Path="src/Tests/Moryx.AspNetCore.Mqtt.Tests/Moryx.AspNetCore.Mqtt.Tests.csproj" />
     <Project Path="src/Tests/Moryx.Container.Tests/Moryx.Container.Tests.csproj" />
     <Project Path="src/Tests/Moryx.ControlSystem.ProcessEngine.Tests/Moryx.ControlSystem.ProcessEngine.Tests.csproj" />
+    <Project Path="src/Tests/Moryx.ControlSystem.Processes.Endpoints.Tests/Moryx.ControlSystem.Processes.Endpoints.Tests.csproj" />
     <Project Path="src/Tests/Moryx.ControlSystem.SetupProvider.Tests/Moryx.ControlSystem.SetupProvider.Tests.csproj" />
     <Project Path="src/Tests/Moryx.ControlSystem.Tests/Moryx.ControlSystem.Tests.csproj" />
     <Project Path="src/Tests/Moryx.Drivers.Mqtt.Tests/Moryx.Drivers.Mqtt.Tests.csproj" />
     <Project Path="src/Tests/Moryx.Drivers.OpcUa.Tests/Moryx.Drivers.OpcUa.Tests.csproj" />
     <Project Path="src/Tests/Moryx.FactoryMonitor.Endpoints.Tests/Moryx.FactoryMonitor.Endpoints.Tests.csproj" />
+    <Project Path="src/Tests/Moryx.Identity.AccessManagement.Tests/Moryx.Identity.AccessManagement.Tests.csproj" />
+    <Project Path="src/Tests/Moryx.Identity.Tests/Moryx.Identity.Tests.csproj" />
     <Project Path="src/Tests/Moryx.Media.Endpoints.Tests/Moryx.Media.Endpoints.Tests.csproj" />
     <Project Path="src/Tests/Moryx.Media.Server.Tests/Moryx.Media.Server.Tests.csproj" />
     <Project Path="src/Tests/Moryx.Model.Tests/Moryx.Model.Tests.csproj" />
@@ -186,5 +189,5 @@
   <Project Path="src/Moryx.Container/Moryx.Container.csproj" />
   <Project Path="src/Moryx.Launcher/Moryx.Launcher.csproj" />
   <Project Path="src/Moryx/Moryx.csproj" />
-  <Project Path="src/StartProject.Asp/StartProject.Asp.csproj" DefaultStartup="true"/>
+  <Project Path="src/StartProject.Asp/StartProject.Asp.csproj" DefaultStartup="true" />
 </Solution>
