@@ -1,14 +1,12 @@
 // Copyright (c) 2026 Phoenix Contact GmbH & Co. KG
 // Licensed under the Apache License, Version 2.0
 
-using System;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Net;
 using System.Net.ServerSentEvents;
 using System.Reflection;
 using System.Runtime.Serialization;
-using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Channels;
@@ -22,9 +20,7 @@ using Moryx.AspNetCore;
 using Moryx.Configuration;
 using Moryx.Runtime.Modules;
 using Moryx.Serialization;
-using Moryx.Tools;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Serialization;
 
 namespace Moryx.AbstractionLayer.Resources.Endpoints;
 
@@ -401,7 +397,7 @@ public class ResourceModificationController : ControllerBase
         }
     }
 
-    public enum EventName
+    private enum EventName
     {
         Added,
         Removed,
@@ -417,7 +413,6 @@ public class ResourceModificationController : ControllerBase
     {
         var response = Response;
         response.Headers["Content-Type"] = "text/event-stream";
-        // create response-object as sse-stream
 
         var channel = Channel.CreateUnbounded<SseItem<string>>();
         // create channel for response-objects
@@ -426,7 +421,11 @@ public class ResourceModificationController : ControllerBase
             Broadcast(eventArgs, EventName.Added);
 
         EventHandler<IResource> removedEventHandler = (_, eventArgs) =>
-            Broadcast(eventArgs, EventName.Removed);
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(eventArgs.Id, _serializerOptions);
+            channel.Writer.TryWrite(new SseItem<string>(json, EventName.Removed.ToString()));
+        };
+            //Broadcast(eventArgs, EventName.Removed);
 
         EventHandler<IResource> changedEventHandler = (_, eventArgs) =>
             Broadcast(eventArgs, EventName.Changed);
@@ -477,8 +476,9 @@ public class ResourceModificationController : ControllerBase
         // takes resource into JSON and send it with eventname in channel
         void Broadcast(IResource eventArgs, EventName eventName)
         {
-            var id = eventArgs.Id;
-            var json = System.Text.Json.JsonSerializer.Serialize(id, _serializerOptions);
+            var converter = new ResourceToModelConverter(_resourceTypeTree, _serialization);
+            var resourceModel = _resourceManagement.ReadUnsafe(eventArgs.Id, converter.GetDetails);
+            var json = System.Text.Json.JsonSerializer.Serialize(resourceModel, _serializerOptions);
             channel.Writer.TryWrite(new SseItem<string>(json, eventName.ToString()));
         }
     }
