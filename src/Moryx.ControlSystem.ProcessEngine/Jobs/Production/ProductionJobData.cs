@@ -48,11 +48,6 @@ internal sealed class ProductionJobData : JobDataBase, IProductionJobData
     private readonly ICollection<ProcessData> _predictedFailures = new List<ProcessData>();
 
     /// <summary>
-    /// The most recently dispatched process — the intended target for <see cref="DiscardCachedProcess"/>.
-    /// </summary>
-    private ProcessData _cachedProcess;
-
-    /// <summary>
     /// Private casted property for the <see cref="ProductionJobStateBase"/>
     /// </summary>
     private new ProductionJobStateBase State => (ProductionJobStateBase)base.State;
@@ -97,13 +92,6 @@ internal sealed class ProductionJobData : JobDataBase, IProductionJobData
         Job.PredictedFailures.Add(processData.Process);
 
         RaiseProgressChanged();
-    }
-
-    /// <inheritdoc />
-    public override void AddProcess(ProcessData processData)
-    {
-        _cachedProcess = processData;
-        base.AddProcess(processData);
     }
 
     /// <summary>
@@ -161,8 +149,6 @@ internal sealed class ProductionJobData : JobDataBase, IProductionJobData
     /// </summary>
     internal void DiscardCachedProcess()
     {
-        if (_cachedProcess is not null && !RunningProcesses.Contains(_cachedProcess))
-            return;
         Dispatcher.Complete(this);
     }
 

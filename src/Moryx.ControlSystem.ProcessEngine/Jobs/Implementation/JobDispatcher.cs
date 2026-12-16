@@ -93,7 +93,7 @@ internal class JobDispatcher : IJobDispatcher, ILoggingComponent
     /// <inheritdoc cref="IJobDispatcher"/>
     public void Complete(IJobData jobData)
     {
-        var cached = jobData.RunningProcesses.LastOrDefault();
+        var cached = jobData.RunningProcesses.FirstOrDefault(p => p.State < ProcessState.Running);
         if (cached is null)
         {
             return;

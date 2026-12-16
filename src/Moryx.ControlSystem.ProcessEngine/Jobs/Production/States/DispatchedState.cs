@@ -37,6 +37,11 @@ internal sealed class DispatchedState : ProductionJobStateBase
 
     public override void Complete()
     {
+        if(Context.RunningProcesses.Count == 0)
+        {
+            NextState(StateCompleted);
+            return;
+        }
         // We have dispatched a process but it isn't running
         // Tell the dispatcher to remove the process
         NextState(StateCompleting);
