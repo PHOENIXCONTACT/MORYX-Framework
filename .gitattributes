@@ -11,3 +11,6 @@
 *.xlsx filter=lfs diff=lfs merge=lfs -text
 *.exe filter=lfs diff=lfs merge=lfs -text
 *.zip filter=lfs diff=lfs merge=lfs -text
+
+# Force LF for files that must not have CRLF inside Docker images
+.oss-scanner/Dockerfile text eol=lf
