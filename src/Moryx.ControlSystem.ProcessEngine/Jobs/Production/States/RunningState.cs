@@ -33,6 +33,11 @@ internal sealed class RunningState : ProductionJobStateBase
 
     public override void Complete()
     {
+        if (Context.RunningProcesses.Count == 0)
+        {
+            NextState(StateCompleted);
+            return;
+        }
         NextState(StateCompleting);
         Context.DiscardCachedProcess();
     }

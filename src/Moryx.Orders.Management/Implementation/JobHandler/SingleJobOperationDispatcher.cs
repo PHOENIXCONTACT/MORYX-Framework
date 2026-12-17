@@ -56,7 +56,7 @@ public class SingleJobOperationDispatcher : OperationDispatcherBase
     /// <inheritdoc />
     public override Task CompleteAsync(Operation operation, CancellationToken cancellationToken)
     {
-        var jobs = operation.Jobs.Where(j => j.Classification < JobClassification.Completing);
+        var jobs = operation.Jobs.Where(j => j.Classification < JobClassification.Completing).ToArray();
         ParallelOperations.ExecuteParallel(() => jobs.ForEach(job => JobManagement.Complete(job)));
 
         return Task.CompletedTask;
