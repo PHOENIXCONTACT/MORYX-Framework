@@ -402,10 +402,6 @@ public class ProductionJobDataTests : JobDataTestBase
         Assert.That(jobData.ReworkedCount, Is.EqualTo(0), "There must be no reworked processes count in other states.");
     }
 
-    // -------------------------------------------------------------------------
-    // Regression test for ArgumentOutOfRangeException in JobDispatcher.Complete
-    // -------------------------------------------------------------------------
-
     [Test(Description = "Regression: ArgumentOutOfRangeException when Complete() is called after " +
                         "all processes already finished naturally and RunningProcesses is empty.")]
     public void Complete_WhenRunningProcessesIsEmptyAfterNaturalProcessCompletion_ShouldNotThrowArgumentOutOfRangeException()
@@ -432,9 +428,6 @@ public class ProductionJobDataTests : JobDataTestBase
         Assert.DoesNotThrow(act);
     }
 
-    // -------------------------------------------------------------------------
-    // Regression test for wrong-process interruption in JobDispatcher.Complete
-    // -------------------------------------------------------------------------
     [Test(Description = "Regression: No pending process. DiscardCachedProcess finds nothing to discard — the still-running earlier process is left to finish naturally.")]
     public void Complete_WhenAllRemainingProcessesAreRunning_DoesNotInterruptAnything()
     {
