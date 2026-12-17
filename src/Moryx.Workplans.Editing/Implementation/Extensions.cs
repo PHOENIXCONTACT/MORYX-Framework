@@ -17,12 +17,12 @@ internal static class Extensions
             workplan.Connectors.FirstOrDefault(c => c.Classification == NodeClassification.Failed);
 
         public IEnumerable<IWorkplanStep> GetNextSteps(IWorkplanStep from) =>
-            workplan.Steps.Where(s => s.Inputs.Any(i => from.Outputs.Any(o => o?.Id == i?.Id)));
+            workplan.Steps.Where(s => s.Inputs.Any(i => i != null && from.Outputs.Any(o => o?.Id == i.Id)));
     }
 
     public static IEnumerable<IWorkplanStep> FilterAlreadyRepositionedSteps(this IEnumerable<IWorkplanStep> workplanSteps, IEnumerable<IWorkplanStep> repositionedSteps) =>
         workplanSteps.Where(s => repositionedSteps.All(rS => rS.Id != s.Id));
 
     public static IEnumerable<IWorkplanStep> GetNextSteps(this Workplan workplan, IConnector from)
-        => workplan.Steps.Where(s => s.Inputs.Any(i => i.Id == from.Id));
+        => workplan.Steps.Where(s => s.Inputs.Any(i => i?.Id == from.Id));
 }
