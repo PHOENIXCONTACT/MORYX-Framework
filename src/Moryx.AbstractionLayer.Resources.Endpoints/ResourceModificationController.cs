@@ -132,6 +132,11 @@ public class ResourceModificationController : ControllerBase
         {
             return BadRequest("Method could not be invoked. Please check spelling and access modifier (has to be `public` or `internal`).");
         }
+        catch (TargetInvocationException ex)
+            when (ex.InnerException is InvalidOperationException inner)
+        {
+            return BadRequest(inner.Message);
+        }
         catch
         {
             return new StatusCodeResult(StatusCodes.Status500InternalServerError);
@@ -198,7 +203,10 @@ public class ResourceModificationController : ControllerBase
             {
                 return BadRequest(e.Message);
             }
-
+            else if (e.InnerException is InvalidOperationException inner)
+            {
+                return BadRequest(inner.Message);
+            }
             throw;
         }
     }
