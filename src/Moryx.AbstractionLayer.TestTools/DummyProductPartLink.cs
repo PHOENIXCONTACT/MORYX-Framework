@@ -26,6 +26,6 @@ public class DummyProductPartLink : ProductPartLink<DummyProductType>
 
     public override int GetHashCode()
     {
-        throw new NotImplementedException();
+        return base.GetHashCode();
     }
 }
