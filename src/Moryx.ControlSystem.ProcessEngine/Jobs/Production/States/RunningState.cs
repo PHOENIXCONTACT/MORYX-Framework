@@ -65,14 +65,6 @@ internal sealed class RunningState : ProductionJobStateBase
             }
             Context.ProcessCompleted(processData);
         }
-        else if (trigger == ProcessState.Discarded)
-        {
-            if (!Context.AmountReached && Context.IsLatestProcess(processData))
-            {
-                Context.StartProcess();
-            }
-            Context.ProcessCompleted(processData);
-        }
         // If process is switched to running, the job amount is not reached, and it is the lastest process
         // dispatch a new process
         else if (trigger == ProcessState.Running && !Context.AmountReached && Context.IsLatestProcess(processData))
