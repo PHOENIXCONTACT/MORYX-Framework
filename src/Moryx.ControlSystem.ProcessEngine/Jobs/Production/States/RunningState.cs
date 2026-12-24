@@ -59,6 +59,10 @@ internal sealed class RunningState : ProductionJobStateBase
         // If process success or failed complete it (increase counts, remove from job)
         if (trigger == ProcessState.Success || trigger == ProcessState.Failure)
         {
+            if (trigger == ProcessState.Failure && !Context.AmountReached && Context.IsLatestProcess(processData))
+            {
+                Context.StartProcess();
+            }
             Context.ProcessCompleted(processData);
         }
         // If process is switched to running, the job amount is not reached, and it is the lastest process

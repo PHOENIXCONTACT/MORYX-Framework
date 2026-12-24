@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Phoenix Contact GmbH & Co. KG
 // Licensed under the Apache License, Version 2.0
 
+using System.Runtime.InteropServices;
 using Moq;
 using Moryx.AbstractionLayer.Processes;
 using Moryx.ControlSystem.Jobs;
@@ -489,6 +490,35 @@ public class ProductionJobDataTests : JobDataTestBase
             pc => pc.Interrupt(It.IsAny<IReadOnlyList<ProcessData>>(), It.IsAny<bool>()),
             Times.Once,
             "Interrupt must be called exactly once — processFirst must not be touched.");
+    }
+
+    [TestCase(ProcessState.Failure, Description = "Pending process() fails before reaching Running — replacement must be dispatched.")]
+    public void ProcessChanged_WhenPendingProcessEndsBeforeRunning_EndlessJobRedispatchesNewProcess(ProcessState endState)
+    {
+        // Arrange
+        // RunFirstProcess internally triggers two StartProcess calls:
+        //   1st: job.Start() dispatches processFirst
+        //   2nd: processFirst transitioning to Running pre-dispatches processPending - not yet compensated
+        var jobData = GetProductionJob(0);
+        var processFirst = RunFirstProcess(jobData);
+
+        // Compensates for call #2: simulates the real dispatcher adding the pre-dispatched process.
+        // processPending is in Initial state and has never reached Running.
+        var processPending = AddProcessOnJob(jobData);
+
+        // Act
+        // processPending ends before the machine picks it up.
+        SetStateOnProcess(jobData, processPending, endState);
+
+        // Assert 
+        // processPending must be cleaned up — only processFirst remains
+        Assert.That(jobData.RunningProcesses.Count, Is.EqualTo(1),
+            "processPending must be removed from RunningProcesses.");
+
+        // Verify re-dispatch was triggered
+        // 1 — job.Start(), 2 — pre-dispatch on processFirst going Running, 3 — re-dispatch after processPending ends
+        DispatcherMock.Verify(d => d.StartProcess(jobData), Times.Exactly(3),
+            "Endless job must re-dispatch a replacement when the pending process ends before Running.");
     }
 
     /// <summary>
